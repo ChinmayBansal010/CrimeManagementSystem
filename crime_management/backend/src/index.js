@@ -6,10 +6,23 @@ const morgan = require('morgan');
 const { authenticateToken } = require('./middleware/auth');
 
 const app = express();
+const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:5173')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
 
 // Middleware
 app.use(helmet());
-app.use(cors({ origin: 'http://localhost:5173', credentials: true }));
+app.use(cors({
+    origin(origin, callback) {
+        if (!origin || allowedOrigins.includes(origin)) {
+            return callback(null, true);
+        }
+
+        return callback(new Error('Origin not allowed by CORS'));
+    },
+    credentials: true,
+}));
 app.use(morgan('dev'));
 app.use(express.json());
 
@@ -49,6 +62,7 @@ app.get('/health', (_, res) => res.json({ status: 'ok', system: 'MR Police CMS' 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
     console.log(`\n  Manav Rachna Police CMS API`);
-    console.log(`  Running on: http://localhost:${PORT}`);
-    console.log(`  Health: http://localhost:${PORT}/health\n`);
+    console.log(`  Port: ${PORT}`);
+    console.log(`  Health: /health`);
+    console.log(`  Allowed origins: ${allowedOrigins.join(', ')}\n`);
 });

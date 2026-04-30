@@ -76,7 +76,7 @@ const INIT_EVIDENCE = [];
 const INIT_ARRESTS = [];
 const INIT_VICTIMS = [];
 const INIT_WITNESSES = [];
-const API_BASE = "http://localhost:5000/api";
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api").replace(/\/$/, "");
 const SESSION_STORAGE_KEY = "crime_management_officer_session";
 const DEMO_CREDENTIALS = [
     { badge: "MUM002", password: "Police@123", label: "Mumbai Central", access: "Inspector" },
@@ -649,7 +649,7 @@ function LoginPage({ onLogin }) {
         setLoading(true); setPhase(1);
         
         try {
-            const response = await fetch('http://localhost:5000/api/auth/login', {
+            const response = await fetch(`${API_BASE}/auth/login`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ badge_number: badge.toUpperCase(), password: pass })
