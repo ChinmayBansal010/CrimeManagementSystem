@@ -105,6 +105,21 @@ async function apiFetch(path, { method = "GET", token, body } = {}) {
     return payload;
 }
 
+function useIsMobile(breakpoint = 780) {
+    const [isMobile, setIsMobile] = useState(() =>
+        typeof window !== "undefined" ? window.innerWidth <= breakpoint : false
+    );
+
+    useEffect(() => {
+        const handleResize = () => setIsMobile(window.innerWidth <= breakpoint);
+        handleResize();
+        window.addEventListener("resize", handleResize);
+        return () => window.removeEventListener("resize", handleResize);
+    }, [breakpoint]);
+
+    return isMobile;
+}
+
 function getCapabilities(rankLevel = 0) {
     return {
         canManageCases: rankLevel >= 4,
@@ -492,7 +507,7 @@ const CSS = `
 @import url('${FONTS}');
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
 html,body,#root{height:100%;}
-body{background:${C.bg};color:${C.text};font-family:'Manrope',sans-serif;-webkit-font-smoothing:antialiased;}
+body{background:${C.bg};color:${C.text};font-family:'Manrope',sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden;}
 input,select,textarea,button{font-family:'Manrope',sans-serif;}
 ::-webkit-scrollbar{width:3px;}
 ::-webkit-scrollbar-track{background:transparent;}
@@ -558,14 +573,60 @@ input,select,textarea,button{font-family:'Manrope',sans-serif;}
 
 @media (max-width: 1100px){
   .login-shell{flex-direction:column;}
+  .login-brand-panel,.login-form-panel{width:100% !important;}
+  .login-form-inner{max-width:100% !important;width:100% !important;}
   .dashboard-grid-3{grid-template-columns:1fr !important;}
   .dashboard-grid-2{grid-template-columns:1fr !important;}
 }
 
+@media (max-width: 900px){
+  .login-shell{flex-direction:column;}
+  .login-brand-panel{display:none !important;}
+  .login-form-panel{padding:40px 32px !important;min-height:100vh;display:flex !important;align-items:center !important;justify-content:center !important;}
+  .login-form-inner{max-width:480px !important;width:100% !important;}
+  .login-form-card{padding:28px 24px !important;}
+}
+
 @media (max-width: 780px){
   .app-shell{flex-direction:column;}
-  .app-sidebar{width:100% !important;height:auto;}
-  .app-main{padding:20px 16px !important;}
+  .app-sidebar{width:100% !important;height:auto;overflow:visible !important;border-right:none !important;border-bottom:1px solid ${C.border};}
+  .app-sidebar-nav{display:flex !important;gap:8px;overflow-x:auto !important;overflow-y:hidden !important;padding:10px !important;scrollbar-width:none;}
+  .app-sidebar-nav::-webkit-scrollbar{display:none;}
+  .app-sidebar-nav .nav-li{width:auto !important;flex:0 0 auto;justify-content:center !important;margin-bottom:0 !important;padding:10px 12px !important;}
+  .app-main{padding:18px 14px 28px !important;}
+  .workspace-topbar,.section-head,.dashboard-head,.panel-header,.modal-header{flex-direction:column !important;align-items:stretch !important;}
+  .workspace-topbar-meta,.workspace-topbar-actions,.dashboard-head-meta{width:100% !important;align-items:flex-start !important;justify-content:flex-start !important;text-align:left !important;}
+  .workspace-search{width:100% !important;min-width:0 !important;}
+  .login-form-panel{padding:32px 16px !important;min-height:100vh;display:flex !important;align-items:center !important;justify-content:center !important;}
+  .login-form-inner{max-width:100% !important;width:100% !important;}
+  .login-form-card{padding:24px 16px !important;}
+  .modal-overlay{padding:12px !important;align-items:flex-end !important;}
+  .modal-content{max-height:calc(100vh - 24px) !important;padding:20px 16px !important;border-radius:6px !important;}
+  .mobile-action-row{flex-direction:column !important;}
+  .mobile-action-row > *{width:100% !important;}
+  .table-wrap table{min-width:720px;}
+  .signal-card{min-height:auto !important;}
+  .toast-banner{left:12px !important;right:12px !important;top:12px !important;max-width:none !important;}
+}
+
+@media (max-width: 640px){
+  .app-main{padding:14px 10px 24px !important;}
+  .workspace-topbar{gap:10px !important;}
+  .login-form-panel{padding:24px 12px !important;}
+  .login-form-card{padding:20px 12px !important;}
+  .login-form-inner{max-width:100% !important;width:100% !important;}
+  .modal-content{padding:18px 14px !important;}
+}
+
+@media (max-width: 480px){
+  .app-main{padding:12px 8px 20px !important;}
+  .login-form-panel{padding:20px 12px !important;min-height:auto;min-height:100dvh;}
+  .login-form-inner{max-width:100% !important;width:100% !important;}
+  .login-form-card{padding:16px 12px !important;}
+  .modal-content{padding:16px 12px !important;}
+  h1{font-size:24px !important;}
+  h2{font-size:22px !important;}
+  p{font-size:13px !important;}
 }
 `;
 
@@ -711,11 +772,11 @@ function LoginPage({ onLogin }) {
             }} />
 
             {/* LEFT  — Institutional Branding */}
-            <div style={{
+            <div className="login-brand-panel" style={{
                 width: "48%", position: "relative", overflow: "hidden",
                 background: `linear-gradient(155deg,${C.panel} 0%,${C.deep} 60%,#0a0c18 100%)`,
                 borderRight: `1px solid ${C.border}`, display: "flex", flexDirection: "column",
-                justifyContent: "space-between", padding: "52px 56px",
+                justifyContent: "space-between", padding: window.innerWidth <= 900 ? "32px 24px" : "52px 56px",
                 animation: "panelSlide .7s cubic-bezier(.22,1,.36,1) both"
             }}>
 
@@ -738,19 +799,19 @@ function LoginPage({ onLogin }) {
                 {/* Header */}
                 <div style={{ position: "relative", zIndex: 1 }}>
                     {/* Seal */}
-                    <div style={{ display: "flex", alignItems: "center", gap: 20, marginBottom: 48 }}>
-                        <div style={{ position: "relative", width: 64, height: 64, flexShrink: 0 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: window.innerWidth <= 900 ? 12 : 20, marginBottom: window.innerWidth <= 900 ? 32 : 48 }}>
+                        <div style={{ position: "relative", width: window.innerWidth <= 900 ? 48 : 64, height: window.innerWidth <= 900 ? 48 : 64, flexShrink: 0 }}>
                             <div style={{
                                 position: "absolute", inset: 0, border: `2px solid ${C.gold}30`, borderRadius: "50%",
                                 animation: "ringPulse 3s ease-in-out infinite"
                             }} />
                             <div style={{
-                                width: 64, height: 64, border: `1.5px solid ${C.gold}60`, borderRadius: "50%",
+                                width: "100%", height: "100%", border: `1.5px solid ${C.gold}60`, borderRadius: "50%",
                                 display: "flex", alignItems: "center", justifyContent: "center",
                                 background: `radial-gradient(circle,${C.gold}12,transparent 70%)`,
                                 animation: "badgeGlow 3s ease-in-out infinite"
                             }}>
-                                <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+                                <svg width={window.innerWidth <= 900 ? 24 : 36} height={window.innerWidth <= 900 ? 24 : 36} viewBox="0 0 36 36" fill="none">
                                     <circle cx="18" cy="18" r="14" stroke={C.gold} strokeWidth="1.5" strokeDasharray="3 2" />
                                     <polygon points="18,6 22,14 30,15 24,21 26,29 18,25 10,29 12,21 6,15 14,14"
                                         fill="none" stroke={C.goldL} strokeWidth="1.2" />
@@ -760,13 +821,13 @@ function LoginPage({ onLogin }) {
                         </div>
                         <div style={{ animation: "panelSlide .8s .15s cubic-bezier(.22,1,.36,1) both" }}>
                             <div style={{
-                                fontFamily: "'DM Mono',monospace", fontSize: 9, color: C.gold,
+                                fontFamily: "'DM Mono',monospace", fontSize: window.innerWidth <= 900 ? 7 : 9, color: C.gold,
                                 letterSpacing: 3, textTransform: "uppercase", marginBottom: 6
                             }}>
                                 Government of Haryana
                             </div>
                             <div style={{
-                                fontFamily: "'Playfair Display',serif", fontSize: 22, fontWeight: 700,
+                                fontFamily: "'Playfair Display',serif", fontSize: window.innerWidth <= 900 ? 16 : 22, fontWeight: 700,
                                 color: C.white, lineHeight: 1.15
                             }}>
                                 Manav Rachna<br />Police Department
@@ -781,7 +842,9 @@ function LoginPage({ onLogin }) {
                     }} />
 
                     <h1 style={{
-                        fontFamily: "'Playfair Display',serif", fontSize: 42, fontWeight: 800,
+                        fontFamily: "'Playfair Display',serif", 
+                        fontSize: window.innerWidth <= 900 ? (window.innerWidth <= 480 ? 28 : 32) : 42, 
+                        fontWeight: 800,
                         color: C.white, lineHeight: 1.15, marginBottom: 20, letterSpacing: -.5,
                         animation: "panelSlide .9s .3s cubic-bezier(.22,1,.36,1) both"
                     }}>
@@ -790,7 +853,7 @@ function LoginPage({ onLogin }) {
                     </h1>
 
                     <p style={{
-                        color: C.textM, fontSize: 12, lineHeight: 1.9, maxWidth: 340,
+                        color: C.textM, fontSize: window.innerWidth <= 900 ? 10 : 12, lineHeight: 1.9, maxWidth: window.innerWidth <= 900 ? 280 : 340,
                         fontFamily: "'DM Mono',monospace",
                         animation: "panelSlide 1s .4s cubic-bezier(.22,1,.36,1) both"
                     }}>
@@ -832,9 +895,9 @@ function LoginPage({ onLogin }) {
             </div>
 
             {/* RIGHT — Auth Form */}
-            <div style={{
+            <div className="login-form-panel" style={{
                 flex: 1, display: "flex", alignItems: "center", justifyContent: "center",
-                padding: 40, background: C.bg, position: "relative"
+                padding: window.innerWidth <= 900 ? 20 : 40, background: C.bg, position: "relative", minHeight: "100vh"
             }}>
 
                 {/* Radial glow */}
@@ -844,14 +907,15 @@ function LoginPage({ onLogin }) {
                     top: "50%", left: "50%", transform: "translate(-50%,-50%)", pointerEvents: "none"
                 }} />
 
-                <div style={{
-                    width: "100%", maxWidth: 420, animation: "formSlide .6s .3s cubic-bezier(.22,1,.36,1) both",
-                    position: "relative"
+                <div className="login-form-inner" style={{
+                    width: "100%", maxWidth: window.innerWidth <= 900 ? "100%" : 420, 
+                    animation: "formSlide .6s .3s cubic-bezier(.22,1,.36,1) both",
+                    position: "relative", padding: window.innerWidth <= 640 ? "0 8px" : "0"
                 }}>
 
                     <div style={{ marginBottom: 36 }}>
                         <div style={{
-                            fontFamily: "'DM Mono',monospace", fontSize: 9, letterSpacing: 2.5,
+                            fontFamily: "'DM Mono',monospace", fontSize: window.innerWidth <= 480 ? 8 : 9, letterSpacing: 2.5,
                             textTransform: "uppercase", color: C.textD, marginBottom: 12, display: "flex",
                             alignItems: "center", gap: 8
                         }}>
@@ -862,21 +926,24 @@ function LoginPage({ onLogin }) {
                             Officer Authentication Portal
                         </div>
                         <h2 style={{
-                            fontFamily: "'Playfair Display',serif", fontSize: 34, fontWeight: 700,
+                            fontFamily: "'Playfair Display',serif", 
+                            fontSize: window.innerWidth <= 900 ? (window.innerWidth <= 480 ? 24 : 28) : 34, 
+                            fontWeight: 700,
                             color: C.white, margin: 0, letterSpacing: -.4
                         }}>Secure Login</h2>
                         <p style={{
-                            color: C.textM, fontSize: 11, marginTop: 8, fontFamily: "'DM Mono',monospace",
+                            color: C.textM, fontSize: window.innerWidth <= 480 ? 10 : 11, marginTop: 8, fontFamily: "'DM Mono',monospace",
                             letterSpacing: .3
                         }}>Enter your department badge and password</p>
                     </div>
 
                     {/* Form card */}
-                    <div style={{
+                    <div className="login-form-card" style={{
                         background: C.card,
                         border: `1.5px solid ${borderCol}40`,
                         borderTop: `2px solid ${borderCol}`,
-                        borderRadius: 8, padding: 28,
+                        borderRadius: 8, 
+                        padding: window.innerWidth <= 480 ? "20px 16px" : window.innerWidth <= 900 ? "24px 20px" : "28px",
                         transition: "border-color .4s ease",
                         boxShadow: `0 24px 60px rgba(0,0,0,.6),0 0 0 1px ${C.border}`
                     }}>
@@ -893,7 +960,7 @@ function LoginPage({ onLogin }) {
                         {/* Badge input */}
                         <div style={{ marginBottom: 16 }}>
                             <label style={{
-                                display: "block", fontFamily: "'DM Mono',monospace", fontSize: 9,
+                                display: "block", fontFamily: "'DM Mono',monospace", fontSize: window.innerWidth <= 480 ? 8 : 9,
                                 color: C.textD, letterSpacing: 1.8, textTransform: "uppercase", marginBottom: 8
                             }}>
                                 Badge Number *
@@ -906,7 +973,9 @@ function LoginPage({ onLogin }) {
                                     disabled={loading}
                                     style={{
                                         width: "100%", background: C.surface, border: `1px solid ${C.border}`,
-                                        borderRadius: 5, padding: "11px 14px 11px 40px", color: C.white, fontSize: 14,
+                                        borderRadius: 5, 
+                                        padding: window.innerWidth <= 480 ? "13px 14px 13px 44px" : "11px 14px 11px 40px", 
+                                        color: C.white, fontSize: window.innerWidth <= 480 ? 15 : 14,
                                         fontFamily: "'DM Mono',monospace", letterSpacing: 2, textTransform: "uppercase"
                                     }} />
                                 <div style={{
@@ -922,7 +991,7 @@ function LoginPage({ onLogin }) {
                         {/* Password input */}
                         <div style={{ marginBottom: 22, position: "relative" }}>
                             <label style={{
-                                display: "block", fontFamily: "'DM Mono',monospace", fontSize: 9,
+                                display: "block", fontFamily: "'DM Mono',monospace", fontSize: window.innerWidth <= 480 ? 8 : 9,
                                 color: C.textD, letterSpacing: 1.8, textTransform: "uppercase", marginBottom: 8
                             }}>
                                 Password *
@@ -934,7 +1003,9 @@ function LoginPage({ onLogin }) {
                                 disabled={loading}
                                 style={{
                                     width: "100%", background: C.surface, border: `1px solid ${C.border}`,
-                                    borderRadius: 5, padding: "11px 46px 11px 14px", color: C.white, fontSize: 13
+                                    borderRadius: 5, 
+                                    padding: window.innerWidth <= 480 ? "13px 46px 13px 14px" : "11px 46px 11px 14px", 
+                                    color: C.white, fontSize: window.innerWidth <= 480 ? 15 : 13
                                 }} />
                             <button onClick={() => setShowP(s => !s)} tabIndex={-1}
                                 style={{
@@ -953,9 +1024,9 @@ function LoginPage({ onLogin }) {
                         {err && (
                             <div className="sc" style={{
                                 background: `${C.red}10`, border: `1px solid ${C.red}40`,
-                                borderRadius: 4, padding: "10px 14px", marginBottom: 18
+                                borderRadius: 4, padding: window.innerWidth <= 480 ? "8px 12px" : "10px 14px", marginBottom: 18
                             }}>
-                                <span style={{ color: C.redL, fontSize: 11, fontFamily: "'DM Mono',monospace" }}>{err}</span>
+                                <span style={{ color: C.redL, fontSize: window.innerWidth <= 480 ? 10 : 11, fontFamily: "'DM Mono',monospace" }}>{err}</span>
                             </div>
                         )}
 
@@ -965,11 +1036,13 @@ function LoginPage({ onLogin }) {
                                 width: "100%", background: phase === 2
                                     ? `linear-gradient(135deg,${C.green},${C.greenL})`
                                     : `linear-gradient(135deg,${C.red},${C.redD})`,
-                                color: "#fff", border: "none", borderRadius: 5, padding: "13px",
+                                color: "#fff", border: "none", borderRadius: 5, 
+                                padding: window.innerWidth <= 480 ? "15px" : "13px",
                                 fontSize: 12, fontWeight: 700, cursor: loading ? "not-allowed" : "pointer",
                                 letterSpacing: 1.5, textTransform: "uppercase", fontFamily: "'DM Mono',monospace",
                                 boxShadow: `0 6px 24px ${C.red}35`, transition: "all .3s ease",
-                                animation: phase === 2 ? "glow .6s ease" : phase === 1 ? "glow 1s ease-in-out infinite" : "none"
+                                animation: phase === 2 ? "glow .6s ease" : phase === 1 ? "glow 1s ease-in-out infinite" : "none",
+                                minHeight: window.innerWidth <= 480 ? 48 : 44
                             }}>
                             {phase === 1 ? "AUTHENTICATING..." : phase === 2 ? "ACCESS GRANTED" : "AUTHENTICATE"}
                         </button>
@@ -977,17 +1050,19 @@ function LoginPage({ onLogin }) {
 
                     {/* Credentials hint */}
                     <div style={{
-                        marginTop: 18, padding: 14, background: `${C.gold}07`,
+                        marginTop: window.innerWidth <= 480 ? 14 : 18, 
+                        padding: window.innerWidth <= 480 ? 12 : 14, 
+                        background: `${C.gold}07`,
                         border: `1px solid ${C.gold}18`, borderRadius: 5
                     }}>
                         <div style={{
-                            fontFamily: "'DM Mono',monospace", fontSize: 9, color: C.textD,
+                            fontFamily: "'DM Mono',monospace", fontSize: window.innerWidth <= 480 ? 8 : 9, color: C.textD,
                             letterSpacing: 1, marginBottom: 6, textTransform: "uppercase"
                         }}>Seeded Access Profiles</div>
-                        <div style={{ color: C.textM, fontSize: 9, fontFamily: "'DM Mono',monospace", marginBottom: 10, lineHeight: 1.6 }}>
+                        <div style={{ color: C.textM, fontSize: window.innerWidth <= 480 ? 8 : 9, fontFamily: "'DM Mono',monospace", marginBottom: 10, lineHeight: 1.6 }}>
                             All seeded officers use the default password <span style={{ color: C.gold }}>Police@123</span>.
                         </div>
-                        <div style={{ display: "grid", gap: 8 }}>
+                        <div style={{ display: "grid", gap: 8, gridTemplateColumns: window.innerWidth <= 640 ? "1fr" : "1fr" }}>
                             {DEMO_CREDENTIALS.map((cred) => (
                                 <button
                                     key={cred.badge}
@@ -997,10 +1072,11 @@ function LoginPage({ onLogin }) {
                                         background: `${C.surface}cc`,
                                         border: `1px solid ${C.border}`,
                                         borderRadius: 5,
-                                        padding: "10px 12px",
+                                        padding: window.innerWidth <= 480 ? "12px 10px" : "10px 12px",
                                         textAlign: "left",
                                         cursor: "pointer",
                                         transition: "all .2s ease",
+                                        minHeight: window.innerWidth <= 480 ? 44 : "auto"
                                     }}
                                     onMouseEnter={(e) => {
                                         e.currentTarget.style.borderColor = C.gold;
@@ -1011,8 +1087,8 @@ function LoginPage({ onLogin }) {
                                         e.currentTarget.style.transform = "translateY(0)";
                                     }}
                                 >
-                                    <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
-                                        <div>
+                                    <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: window.innerWidth <= 480 ? "wrap" : "nowrap" }}>
+                                        <div style={{ flex: 1 }}>
                                             <div style={{ fontFamily: "'DM Mono',monospace", fontSize: 10, color: C.gold, letterSpacing: 1.2 }}>
                                                 {cred.badge}
                                             </div>
@@ -1020,7 +1096,7 @@ function LoginPage({ onLogin }) {
                                                 {cred.label} · {cred.access}
                                             </div>
                                         </div>
-                                        <div style={{ color: C.textD, fontSize: 8, fontFamily: "'DM Mono',monospace", letterSpacing: 1.4, textTransform: "uppercase" }}>
+                                        <div style={{ color: C.textD, fontSize: 8, fontFamily: "'DM Mono',monospace", letterSpacing: 1.4, textTransform: "uppercase", whiteSpace: "nowrap" }}>
                                             Use Demo
                                         </div>
                                     </div>
@@ -1030,7 +1106,7 @@ function LoginPage({ onLogin }) {
                     </div>
 
                     <p style={{
-                        color: C.textD, fontSize: 9, textAlign: "center", marginTop: 18,
+                        color: C.textD, fontSize: window.innerWidth <= 480 ? 8 : 9, textAlign: "center", marginTop: 18,
                         fontFamily: "'DM Mono',monospace", letterSpacing: .5, lineHeight: 1.8
                     }}>
                         Unauthorised access is a cognisable offence under IT Act 2000.<br />
@@ -1075,7 +1151,7 @@ function StatusPill({ label, color }) {
 
 function SectionHead({ title, sub, cta }) {
     return (
-        <div style={{
+        <div className="modal-overlay" style={{
             display: "flex", justifyContent: "space-between", alignItems: "flex-end",
             marginBottom: 24, paddingBottom: 16, borderBottom: `1px solid ${C.border}`
         }}>
@@ -1220,13 +1296,13 @@ function Modal({ title, sub, onClose, children, w = 580 }) {
             alignItems: "center", justifyContent: "center", padding: 20,
             animation: "fadeIn .25s ease both"
         }}>
-            <div className="sc" style={{
+            <div className="sc modal-content" style={{
                 background: C.card, border: `1px solid ${C.borderM}`,
                 borderTop: `2px solid ${C.red}`, borderRadius: 8, padding: 32,
                 width: "100%", maxWidth: w, maxHeight: "90vh", overflowY: "auto",
                 boxShadow: "0 40px 100px rgba(0,0,0,.75)"
             }}>
-                <div style={{
+                <div className="modal-header" style={{
                     display: "flex", justifyContent: "space-between", alignItems: "flex-start",
                     marginBottom: 24, paddingBottom: 18, borderBottom: `1px solid ${C.border}`
                 }}>
@@ -1260,7 +1336,7 @@ function Modal({ title, sub, onClose, children, w = 580 }) {
 
 function DataTable({ cols, rows, renderRow, empty = "No records found." }) {
     return (
-        <div style={{ overflowX: "auto" }}>
+        <div className="table-wrap" style={{ overflowX: "auto" }}>
             {!rows.length
                 ? <div style={{
                     padding: "52px", textAlign: "center", color: C.textD, fontSize: 11,
@@ -1355,7 +1431,7 @@ function ScopeBadge({ scope }) {
 
 function SignalCard({ label, value, sub, color = C.blueL }) {
     return (
-        <div className="card-h" style={{
+        <div className="card-h signal-card" style={{
             background: `linear-gradient(140deg,${C.card},${C.cardB})`,
             border: `1px solid ${C.border}`,
             borderRadius: 8,
@@ -1364,7 +1440,7 @@ function SignalCard({ label, value, sub, color = C.blueL }) {
             position: "relative",
             overflow: "hidden"
         }}>
-            <div style={{
+            <div className="signal-card-orb" style={{
                 position: "absolute",
                 inset: "auto -20px -20px auto",
                 width: 84,
@@ -1373,7 +1449,7 @@ function SignalCard({ label, value, sub, color = C.blueL }) {
                 background: `${color}12`,
                 filter: "blur(2px)",
             }} />
-            <div style={{
+            <div className="signal-card-label" style={{
                 color: C.textD,
                 fontSize: 8,
                 letterSpacing: 1.8,
@@ -1381,7 +1457,7 @@ function SignalCard({ label, value, sub, color = C.blueL }) {
                 fontFamily: "'DM Mono',monospace",
                 marginBottom: 8
             }}>{label}</div>
-            <div style={{
+            <div className="panel-header" style={{
                 color,
                 fontFamily: "'Playfair Display',serif",
                 fontSize: 32,
@@ -1415,7 +1491,7 @@ function FilterChip({ label, active, onClick, color = C.goldL }) {
 
 function IntelligencePanel({ title, sub, action, children }) {
     return (
-        <div style={{
+        <div className="section-head" style={{
             background: `linear-gradient(140deg,${C.card},${C.cardB})`,
             border: `1px solid ${C.border}`,
             borderRadius: 8,
@@ -1701,12 +1777,12 @@ function ComplaintForm({ officer, onClose, onSubmit }) {
 
             {step === 1 && (
                 <div className="fu">
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                         <Inp label="Full Name" required value={f.cName} onChange={v => U("cName", v)} placeholder="Complainant's full name" />
                         <Inp label="Contact Number" required value={f.cPhone} onChange={v => U("cPhone", v)} placeholder="10-digit mobile" />
                     </div>
                     <Txta label="Residential Address" value={f.cAddr} onChange={v => U("cAddr", v)} placeholder="Full address with PIN code" rows={3} />
-                    <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+                    <div className="mobile-action-row" style={{ display: "flex", gap: 12, marginTop: 8 }}>
                         <Btn onClick={() => setStep(2)}>Next</Btn>
                         <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
                     </div>
@@ -1715,7 +1791,7 @@ function ComplaintForm({ officer, onClose, onSubmit }) {
 
             {step === 2 && (
                 <div className="fu">
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                         <Inp label="Incident Date" type="date" required value={f.iDate} onChange={v => U("iDate", v)} />
                         <Inp label="Approximate Time" type="time" value={f.iTime} onChange={v => U("iTime", v)} />
                     </div>
@@ -1724,13 +1800,13 @@ function ComplaintForm({ officer, onClose, onSubmit }) {
                         opts={["Theft", "Robbery", "Assault", "Cybercrime", "Fraud", "Narcotics", "Murder", "Kidnapping", "Sexual Offence", "Extortion", "Property Dispute", "Traffic Offence", "Other"]} />
                     <Txta label="Incident Description" value={f.desc} onChange={v => U("desc", v)}
                         placeholder="Describe events chronologically. Include what happened, who was involved, what was lost or damaged, and any other relevant details..." rows={5} />
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                         <Sel label="Injury Sustained" value={f.injury} onChange={v => U("injury", v)}
                             opts={["None", "Minor", "Moderate", "Serious", "Critical"]} />
                         <Sel label="Property Damage" value={f.damage} onChange={v => U("damage", v)}
                             opts={["No", "Minor", "Significant", "Total Loss"]} />
                     </div>
-                    <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+                    <div className="mobile-action-row" style={{ display: "flex", gap: 12, marginTop: 8 }}>
                         <Btn onClick={() => setStep(3)}>Next</Btn>
                         <Btn variant="ghost" onClick={() => setStep(1)}>Back</Btn>
                     </div>
@@ -1747,7 +1823,7 @@ function ComplaintForm({ officer, onClose, onSubmit }) {
                     )}
                     <Txta label="Witness Information (if any)" value={f.witnesses} onChange={v => U("witnesses", v)}
                         placeholder="Witness name, contact number, relationship to incident..." rows={3} />
-                    <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+                    <div className="mobile-action-row" style={{ display: "flex", gap: 12, marginTop: 8 }}>
                         <Btn onClick={() => setStep(4)}>Review</Btn>
                         <Btn variant="ghost" onClick={() => setStep(2)}>Back</Btn>
                     </div>
@@ -1757,7 +1833,7 @@ function ComplaintForm({ officer, onClose, onSubmit }) {
             {step === 4 && (
                 <div className="fu">
                     <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 5, padding: 20, marginBottom: 18 }}>
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 16, marginBottom: 16 }}>
                             {[["Complainant", f.cName], ["Contact", f.cPhone], ["Date", f.iDate], ["Type", f.crime],
                             ["Location", f.iLoc], ["Injury", f.injury]].map(([k, v]) => (
                                 <div key={k}>
@@ -1785,7 +1861,7 @@ function ComplaintForm({ officer, onClose, onSubmit }) {
                             By submitting, Officer {officer.name} ({officer.badge}) certifies this information is accurate. A unique case number will be generated.
                         </p>
                     </div>
-                    <div style={{ display: "flex", gap: 12 }}>
+                    <div className="mobile-action-row" style={{ display: "flex", gap: 12 }}>
                         <Btn onClick={done}>File Complaint Officially</Btn>
                         <Btn variant="ghost" onClick={() => setStep(3)}>Back</Btn>
                     </div>
@@ -1820,7 +1896,7 @@ function Dashboard({ officer, workspaceScope, cases, officers, suspects, arrests
     return (
         <div>
             {/* Header */}
-            <div className="fu" style={{
+            <div className="fu dashboard-head" style={{
                 display: "flex", justifyContent: "space-between", alignItems: "flex-start",
                 marginBottom: 28, paddingBottom: 20, borderBottom: `1px solid ${C.border}`
             }}>
@@ -1845,7 +1921,7 @@ function Dashboard({ officer, workspaceScope, cases, officers, suspects, arrests
                         {officer?.dept || "Officer Workspace"} · {cases.length} accessible cases
                     </p>
                 </div>
-                <div style={{ textAlign: "right", display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-end" }}>
+                <div className="dashboard-head-meta" style={{ textAlign: "right", display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-end" }}>
                     <ScopeBadge scope={workspaceScope} />
                     <LiveClock />
                     <div style={{ color: C.textD, fontSize: 9, fontFamily: "'DM Mono',monospace" }}>
@@ -2283,24 +2359,24 @@ function CasesModule({ cases, officers, onSaveCase, onDeleteCase, canEdit, insig
 
             {show && canEdit && (
                 <Modal title={ed ? "Edit Case" : "Register Case"} sub="Manav Rachna Police Department" onClose={() => { setShow(false); setEd(null); }}>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                         <Inp label="Case Number" required value={f.num} onChange={v => U("num", v)} placeholder="MRP/2024/XXX" />
                         <Inp label="Incident Date" type="date" value={f.date} onChange={v => U("date", v)} />
                     </div>
                     <Inp label="Case Title" required value={f.title} onChange={v => U("title", v)} placeholder="Descriptive title" />
                     <Txta label="Case Narrative" value={f.desc} onChange={v => U("desc", v)} placeholder="What happened, who is involved, and what needs attention next?" rows={4} />
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                         <Sel label="Offence Type" required value={f.type} onChange={v => U("type", v)}
                             opts={["Murder", "Robbery", "Cybercrime", "Narcotics", "Financial Fraud", "Theft", "Extortion", "Traffic Offence", "Assault", "Other"]} />
                         <Sel label="Status" value={f.status} onChange={v => U("status", v)}
                             opts={["Open", "Under Investigation", "Closed", "Cold", "Referred"]} />
                     </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                         <Sel label="Priority" value={f.priority} onChange={v => U("priority", v)} opts={["Low", "Normal", "High", "Critical"]} />
                         <Sel label="Lead Officer" value={f.officer} onChange={v => U("officer", v)} opts={[{ v: "", l: "Select officer" }, ...officers.map((o) => ({ v: o.name, l: `${o.name} - ${RANKS[o.rank]?.short || o.rank}` }))]} />
                     </div>
                     <Inp label="Location" value={f.loc} onChange={v => U("loc", v)} placeholder="Incident address" />
-                    <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+                    <div className="mobile-action-row" style={{ display: "flex", gap: 12, marginTop: 8 }}>
                         <Btn onClick={save}>Save Record</Btn>
                         <Btn variant="ghost" onClick={() => { setShow(false); setEd(null); }}>Cancel</Btn>
                     </div>
@@ -2394,19 +2470,19 @@ function OfficersModule({ officers, onSaveOfficer, onDeleteOfficer, canEdit }) {
 
             {show && canEdit && (
                 <Modal title={ed ? "Edit Officer" : "Enrol Officer"} onClose={() => { setShow(false); setEd(null); }}>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                         <Inp label="Badge Number" required value={f.badge} onChange={v => U("badge", v)} placeholder="MRP00X" />
                         <Sel label="Status" value={f.status} onChange={v => U("status", v)} opts={["Active", "Suspended", "Retired", "Deceased"]} />
                     </div>
                     <Inp label="Full Name" required value={f.name} onChange={v => U("name", v)} placeholder="Full legal name" />
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                         <Sel label="Rank" value={f.rank} onChange={v => U("rank", v)}
                             opts={["Constable", "Head Constable", "Sub-Inspector", "Inspector", "Deputy Superintendent", "Superintendent", "Commissioner"]} />
                         <Inp label="Date of Enrolment" type="date" value={f.since} onChange={v => U("since", v)} />
                     </div>
                     <Inp label="Official Email" value={f.email} onChange={v => U("email", v)} placeholder="badge@mrp.gov.in" />
                     <Inp label="Contact Number" value={f.phone} onChange={v => U("phone", v)} placeholder="10-digit number" />
-                    <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+                    <div className="mobile-action-row" style={{ display: "flex", gap: 12, marginTop: 8 }}>
                         <Btn onClick={save}>Save</Btn>
                         <Btn variant="ghost" onClick={() => { setShow(false); setEd(null); }}>Cancel</Btn>
                     </div>
@@ -2494,11 +2570,11 @@ function SuspectsModule({ suspects, onSaveSuspect, onDeleteSuspect, canEdit }) {
             </div>
             {show && canEdit && (
                 <Modal title={ed ? "Edit Suspect" : "Add Suspect"} onClose={() => { setShow(false); setEd(null); }}>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                         <Inp label="Full Name" required value={f.name} onChange={v => U("name", v)} placeholder="Legal full name" />
                         <Inp label="Alias" value={f.alias} onChange={v => U("alias", v)} placeholder="Known alias" />
                     </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                         <Sel label="Threat Level" value={f.threat} onChange={v => U("threat", v)} opts={["Unknown", "Low", "Medium", "High", "Extreme"]} />
                         <Inp label="Phone" value={f.phone} onChange={v => U("phone", v)} placeholder="If known" />
                     </div>
@@ -2511,7 +2587,7 @@ function SuspectsModule({ suspects, onSaveSuspect, onDeleteSuspect, canEdit }) {
                             Currently in custody
                         </label>
                     </div>
-                    <div style={{ display: "flex", gap: 12 }}>
+                    <div className="mobile-action-row" style={{ display: "flex", gap: 12 }}>
                         <Btn onClick={save}>Save</Btn>
                         <Btn variant="ghost" onClick={() => { setShow(false); setEd(null); }}>Cancel</Btn>
                     </div>
@@ -2560,7 +2636,7 @@ function EvidenceModule({ evidence, onSaveEvidence, onDeleteEvidence, canEdit })
             {show && canEdit && (
                 <Modal title={ed ? "Update Evidence" : "Log Evidence"} onClose={() => { setShow(false); setEd(null); }}>
                     <Inp label="Case Number" required value={f.caseNum || ""} onChange={v => U("caseNum", v)} placeholder="MUMU-2024-001" />
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                         <Sel label="Type" value={f.type} onChange={v => U("type", v)} opts={["Physical", "Digital", "Documentary", "Biological", "Forensic"]} />
                         <Sel label="Status" value={f.status} onChange={v => U("status", v)} opts={["Secured", "Analyzed", "Submitted", "Released", "Destroyed"]} />
                     </div>
@@ -2568,7 +2644,7 @@ function EvidenceModule({ evidence, onSaveEvidence, onDeleteEvidence, canEdit })
                     <Inp label="Date Collected" type="date" value={f.date} onChange={v => U("date", v)} />
                     <Inp label="Storage Location" value={f.storage} onChange={v => U("storage", v)} placeholder="Room / vault / server" />
                     <Inp label="Collected By" value={f.by} onChange={v => U("by", v)} placeholder="Officer name and badge" />
-                    <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+                    <div className="mobile-action-row" style={{ display: "flex", gap: 12, marginTop: 8 }}>
                         <Btn onClick={save}>Save</Btn>
                         <Btn variant="ghost" onClick={() => { setShow(false); setEd(null); }}>Cancel</Btn>
                     </div>
@@ -2616,17 +2692,17 @@ function ArrestsModule({ arrests, onSaveArrest, onDeleteArrest, canEdit }) {
             </div>
             {show && canEdit && (
                 <Modal title={ed ? "Edit Arrest Record" : "Log Arrest Record"} onClose={() => { setShow(false); setEd(null); }}>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                         <Inp label="Suspect Name" required value={f.suspect} onChange={v => U("suspect", v)} placeholder="Full name" />
                         <Inp label="Case Number" required value={f.caseNum} onChange={v => U("caseNum", v)} placeholder="MRP/2024/XXX" />
                     </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                         <Inp label="Arrest Date" type="date" value={f.date} onChange={v => U("date", v)} />
                         <Sel label="Bail Status" value={f.bail} onChange={v => U("bail", v)} opts={["Pending", "Granted", "Denied", "Revoked"]} />
                     </div>
                     <Inp label="Charges" value={f.charges} onChange={v => U("charges", v)} placeholder="IPC sections and charges" />
                     <Inp label="Arresting Officer" value={f.officer} onChange={v => U("officer", v)} placeholder="Officer name and badge" />
-                    <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+                    <div className="mobile-action-row" style={{ display: "flex", gap: 12, marginTop: 8 }}>
                         <Btn onClick={save}>Save</Btn>
                         <Btn variant="ghost" onClick={() => setShow(false)}>Cancel</Btn>
                     </div>
@@ -2674,16 +2750,16 @@ function VictimsModule({ victims, onSaveVictim, onDeleteVictim, canEdit }) {
             </div>
             {show && canEdit && (
                 <Modal title={ed ? "Edit Victim Record" : "Add Victim Record"} onClose={() => { setShow(false); setEd(null); }}>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                         <Inp label="Full Name" required value={f.name} onChange={v => U("name", v)} placeholder="Victim's full name" />
                         <Inp label="Case Number" required value={f.caseNum} onChange={v => U("caseNum", v)} placeholder="MRP/2024/XXX" />
                     </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                         <Sel label="Injury Level" value={f.injury} onChange={v => U("injury", v)} opts={["None", "Minor", "Moderate", "Serious", "Critical", "Fatal"]} />
                         <Sel label="Victim Type" value={f.type} onChange={v => U("type", v)} opts={["Individual", "Organisation", "Government", "Property"]} />
                     </div>
                     <Inp label="Contact Number" value={f.phone} onChange={v => U("phone", v)} placeholder="Phone if available" />
-                    <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+                    <div className="mobile-action-row" style={{ display: "flex", gap: 12, marginTop: 8 }}>
                         <Btn onClick={save}>Save</Btn>
                         <Btn variant="ghost" onClick={() => setShow(false)}>Cancel</Btn>
                     </div>
@@ -2740,12 +2816,12 @@ function WitnessesModule({ witnesses, onSaveWitness, onDeleteWitness, canEdit })
             </div>
             {show && canEdit && (
                 <Modal title={ed ? "Edit Witness Record" : "Add Witness Record"} onClose={() => { setShow(false); setEd(null); }}>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                         <Inp label="Witness Name" required value={f.name} onChange={v => U("name", v)} placeholder="Full name or ANONYMOUS" />
                         <Inp label="Case Number" required value={f.caseNum} onChange={v => U("caseNum", v)} placeholder="MRP/2024/XXX" />
                     </div>
                     <Txta label="Statement Summary" value={f.statement} onChange={v => U("statement", v)} placeholder="Summary of testimony..." rows={3} />
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                         <Inp label="Statement Date" type="date" value={f.date} onChange={v => U("date", v)} />
                         <Inp label="Credibility (1-10)" type="number" value={String(f.credibility)} onChange={v => U("credibility", Math.min(10, Math.max(1, parseInt(v) || 1)))} placeholder="1-10" />
                     </div>
@@ -2756,7 +2832,7 @@ function WitnessesModule({ witnesses, onSaveWitness, onDeleteWitness, canEdit })
                             Identity protected — anonymous witness
                         </label>
                     </div>
-                    <div style={{ display: "flex", gap: 12 }}>
+                    <div className="mobile-action-row" style={{ display: "flex", gap: 12 }}>
                         <Btn onClick={save}>Save</Btn>
                         <Btn variant="ghost" onClick={() => setShow(false)}>Cancel</Btn>
                     </div>
@@ -2786,6 +2862,7 @@ export default function App() {
         }
     });
     const [tab, setTab] = useState("dashboard");
+    const isMobile = useIsMobile();
     const [collapsed, setCollapsed] = useState(false);
     const [cases, setCases] = useState(INIT_CASES);
     const [officers, setOfficers] = useState(INIT_OFFICERS);
@@ -2801,6 +2878,10 @@ export default function App() {
     const [commandQuery, setCommandQuery] = useState("");
     const [focusRecord, setFocusRecord] = useState(null);
     const [lastSync, setLastSync] = useState(null);
+
+    useEffect(() => {
+        setCollapsed(isMobile);
+    }, [isMobile]);
 
     const notify = (msg, type = "ok") => {
         setToast({ msg, type });
@@ -3091,7 +3172,7 @@ export default function App() {
 
             {/* Toast */}
             {toast && (
-                <div className="sc" style={{
+                <div className="sc toast-banner" style={{
                     position: "fixed", top: 20, right: 20, zIndex: 3000,
                     background: C.card, border: `1px solid ${toast.type === "ok" ? C.green : C.red}50`,
                     borderLeft: `3px solid ${toast.type === "ok" ? C.greenL : C.red}`,
@@ -3115,7 +3196,7 @@ export default function App() {
             }}>
 
                 {/* Logo */}
-                <div style={{
+                <div className="login-form-inner" style={{
                     padding: collapsed ? "14px 10px" : "18px 18px",
                     borderBottom: `1px solid ${C.border}`, flexShrink: 0, overflow: "hidden"
                 }}>
@@ -3148,7 +3229,7 @@ export default function App() {
                 </div>
 
                 {/* Nav */}
-                <nav style={{ padding: "10px 6px", flex: 1, overflowY: "auto", overflowX: "hidden" }}>
+                <nav className="app-sidebar-nav" style={{ padding: "10px 6px", flex: 1, overflowY: "auto", overflowX: "hidden" }}>
                     {NAV.map((n, i) => {
                         const active = tab === n.id;
                         return (
@@ -3180,7 +3261,7 @@ export default function App() {
                 </nav>
 
                 {/* Collapse toggle */}
-                <button onClick={() => setCollapsed(c => !c)}
+                <button className="sidebar-collapse-toggle" onClick={() => setCollapsed(c => !c)}
                     style={{
                         margin: "0 10px 10px", padding: "9px", borderRadius: 999,
                         background: `${C.cardB}cc`, border: `1px solid ${C.borderM}`, color: C.textM,
@@ -3195,7 +3276,7 @@ export default function App() {
 
                 {/* Officer chip */}
                 {!collapsed && (
-                    <div style={{
+                    <div className="officer-chip" style={{
                         padding: "12px 16px", borderTop: `1px solid ${C.border}`, flexShrink: 0,
                         animation: "slideRight .4s ease both"
                     }}>
@@ -3237,7 +3318,7 @@ export default function App() {
             {/* MAIN */}
             <main className="app-main" style={{ flex: 1, overflowY: "auto", padding: "28px 32px", position: "relative" }}>
                 {workspaceLoading && (
-                    <div style={{
+                    <div className="login-form-card" style={{
                         marginBottom: 16,
                         padding: "10px 14px",
                         border: `1px solid ${C.border}`,
@@ -3254,12 +3335,12 @@ export default function App() {
                     </div>
                 )}
                 {/* Top bar */}
-                <div style={{
+                <div className="workspace-topbar" style={{
                     display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap",
                     gap: 14,
                     marginBottom: 26, paddingBottom: 14, borderBottom: `1px solid ${C.border}`
                 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                    <div className="workspace-topbar-meta" style={{ display: "flex", alignItems: "center", gap: 12 }}>
                         <span style={{
                             color: C.textD, fontSize: 8, fontFamily: "'DM Mono',monospace",
                             letterSpacing: 2, textTransform: "uppercase"
@@ -3271,9 +3352,9 @@ export default function App() {
                             {officer.name} — {officer.badge}
                         </span>
                     </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                    <div className="workspace-topbar-actions" style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", justifyContent: "flex-end" }}>
                         <input
-                            className="fi-f"
+                            className="fi-f workspace-search"
                             value={commandQuery}
                             onChange={(e) => setCommandQuery(e.target.value)}
                             onKeyDown={(e) => {
