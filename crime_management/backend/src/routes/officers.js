@@ -61,9 +61,12 @@ router.get('/:id/workspace', async (req, res) => {
                 c.case_id,
                 c.case_number,
                 c.title,
+                c.description,
                 c.status,
                 c.priority,
                 c.incident_date,
+                c.reported_date,
+                c.updated_at,
                 ct.type_name AS crime_type,
                 COALESCE(lo.first_name || ' ' || lo.last_name, 'Unassigned') AS lead_officer,
                 COALESCE(l.street_address || ', ' || ci.city_name, 'Unknown location') AS location,
@@ -82,9 +85,12 @@ router.get('/:id/workspace', async (req, res) => {
                 c.case_id,
                 c.case_number,
                 c.title,
+                c.description,
                 c.status,
                 c.priority,
                 c.incident_date,
+                c.reported_date,
+                c.updated_at,
                 ct.type_name AS crime_type,
                 COALESCE(lo.first_name || ' ' || lo.last_name, 'Unassigned') AS lead_officer,
                 COALESCE(l.street_address || ', ' || ci.city_name, 'Unknown location') AS location,
@@ -154,7 +160,24 @@ router.get('/:id/workspace', async (req, res) => {
         if (caseIds.length) {
             const [suspectsResult, evidenceResult, arrestsResult, victimsResult, witnessesResult] = await Promise.all([
                 pool.query(`
-                    SELECT DISTINCT
+                    SELECT
+                        s.suspect_id,
+                        p.first_name,
+                        p.last_name,
+                        p.phone,
+                        s.alias,
+                        s.physical_desc,
+                        s.criminal_history,
+                        s.threat_level,
+                        s.is_arrested,
+                        s.arrest_date,
+                        ARRAY_AGG(DISTINCT c.case_number ORDER BY c.case_number) AS case_numbers
+                    FROM case_suspects cs
+                    JOIN suspects s ON s.suspect_id = cs.suspect_id
+                    JOIN persons p ON p.person_id = s.person_id
+                    JOIN cases c ON c.case_id = cs.case_id
+                    WHERE cs.case_id = ANY($1::int[])
+                    GROUP BY
                         s.suspect_id,
                         p.first_name,
                         p.last_name,
@@ -165,10 +188,6 @@ router.get('/:id/workspace', async (req, res) => {
                         s.threat_level,
                         s.is_arrested,
                         s.arrest_date
-                    FROM case_suspects cs
-                    JOIN suspects s ON s.suspect_id = cs.suspect_id
-                    JOIN persons p ON p.person_id = s.person_id
-                    WHERE cs.case_id = ANY($1::int[])
                     ORDER BY s.suspect_id DESC
                 `, [caseIds]),
                 pool.query(`
@@ -180,6 +199,7 @@ router.get('/:id/workspace', async (req, res) => {
                         e.collected_date,
                         e.status,
                         e.storage_location,
+                        e.chain_of_custody,
                         COALESCE(o.first_name || ' ' || o.last_name, 'Unknown') AS collected_by
                     FROM evidence e
                     JOIN cases c ON c.case_id = e.case_id
@@ -229,6 +249,7 @@ router.get('/:id/workspace', async (req, res) => {
                         cw.statement_date,
                         w.credibility_rating,
                         w.is_anonymous,
+                        w.protection_needed,
                         c.case_number
                     FROM case_witnesses cw
                     JOIN witnesses w ON w.witness_id = cw.witness_id

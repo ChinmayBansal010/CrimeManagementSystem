@@ -118,9 +118,12 @@ function mapWorkspaceCases(rows = []) {
         id: row.case_id,
         num: row.case_number,
         title: row.title,
+        desc: row.description || "",
         status: row.status,
         priority: row.priority,
         date: row.incident_date,
+        reportedDate: row.reported_date,
+        updatedAt: row.updated_at,
         type: row.crime_type,
         officer: row.lead_officer,
         loc: row.location,
@@ -153,6 +156,7 @@ function mapWorkspaceSuspects(rows = []) {
         phone: row.phone || "",
         desc: row.physical_desc || "",
         history: row.criminal_history || "",
+        caseNums: row.case_numbers || [],
     }));
 }
 
@@ -165,6 +169,7 @@ function mapWorkspaceEvidence(rows = []) {
         date: row.collected_date,
         status: row.status,
         storage: row.storage_location || "",
+        chain: row.chain_of_custody || "",
         by: row.collected_by,
     }));
 }
@@ -201,7 +206,283 @@ function mapWorkspaceWitnesses(rows = []) {
         date: row.statement_date,
         credibility: row.credibility_rating || 0,
         anonymous: row.is_anonymous,
+        protectionNeeded: row.protection_needed,
     }));
+}
+
+const PRIORITY_WEIGHT = { Low: 1, Normal: 2, High: 3, Critical: 4 };
+const THREAT_WEIGHT = { Unknown: 1, Low: 2, Medium: 3, High: 4, Extreme: 5 };
+const STATUS_WEIGHT = { Open: 3, "Under Investigation": 2, Referred: 1, Cold: 1, Closed: 0 };
+
+function safeDateValue(value) {
+    if (!value) return null;
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function daysSince(value) {
+    const parsed = safeDateValue(value);
+    if (!parsed) return 0;
+    return Math.max(0, Math.floor((Date.now() - parsed.getTime()) / 86400000));
+}
+
+function formatDateLabel(value, options = { day: "2-digit", month: "short", year: "numeric" }) {
+    const parsed = safeDateValue(value);
+    return parsed ? parsed.toLocaleDateString("en-IN", options) : "Unavailable";
+}
+
+function formatRelativeAge(value) {
+    const age = daysSince(value);
+    if (!age) return "today";
+    if (age === 1) return "1 day ago";
+    if (age < 30) return `${age} days ago`;
+    const months = Math.floor(age / 30);
+    return months === 1 ? "1 month ago" : `${months} months ago`;
+}
+
+function clamp(value, min, max) {
+    return Math.min(max, Math.max(min, value));
+}
+
+function buildWorkspaceInsights({ cases, officers, suspects, evidence, arrests, victims, witnesses }) {
+    const related = {};
+    cases.forEach((item) => {
+        related[item.num] = {
+            suspects: 0,
+            evidence: 0,
+            arrests: 0,
+            victims: 0,
+            witnesses: 0,
+        };
+    });
+
+    suspects.forEach((item) => {
+        (item.caseNums || []).forEach((caseNum) => {
+            if (related[caseNum]) related[caseNum].suspects += 1;
+        });
+    });
+    evidence.forEach((item) => {
+        if (related[item.caseNum]) related[item.caseNum].evidence += 1;
+    });
+    arrests.forEach((item) => {
+        if (related[item.caseNum]) related[item.caseNum].arrests += 1;
+    });
+    victims.forEach((item) => {
+        if (related[item.caseNum]) related[item.caseNum].victims += 1;
+    });
+    witnesses.forEach((item) => {
+        if (related[item.caseNum]) related[item.caseNum].witnesses += 1;
+    });
+
+    const enrichedCases = cases.map((item) => {
+        const counts = related[item.num] || { suspects: 0, evidence: 0, arrests: 0, victims: 0, witnesses: 0 };
+        const ageDays = daysSince(item.date);
+        const score = clamp(
+            (PRIORITY_WEIGHT[item.priority] || 1) * 22 +
+            (STATUS_WEIGHT[item.status] || 0) * 12 +
+            (counts.suspects * 5) +
+            (counts.evidence * 4) +
+            (counts.arrests * 4) +
+            (counts.victims * 3) +
+            (counts.witnesses * 3) +
+            (item.status !== "Closed" ? Math.min(ageDays, 60) / 2 : 0),
+            8,
+            100
+        );
+
+        return {
+            ...item,
+            counts,
+            ageDays,
+            urgency: Math.round(score),
+            stale: item.status !== "Closed" && ageDays > 21,
+            summary: item.desc || `${item.type} incident at ${item.loc}`,
+        };
+    });
+
+    const caseMap = enrichedCases.reduce((acc, item) => {
+        acc[item.num] = item;
+        return acc;
+    }, {});
+
+    const alerts = [
+        ...enrichedCases
+            .filter((item) => item.status !== "Closed" && item.priority === "Critical")
+            .map((item) => ({
+                id: `critical-case-${item.id}`,
+                tone: "critical",
+                tab: "cases",
+                target: item.num,
+                label: "Critical case needs command attention",
+                title: item.title,
+                detail: `${item.num} · ${item.loc} · ${formatRelativeAge(item.date)}`,
+            })),
+        ...suspects
+            .filter((item) => !item.arrested && THREAT_WEIGHT[item.threat] >= 4)
+            .map((item) => ({
+                id: `suspect-${item.id}`,
+                tone: "critical",
+                tab: "suspects",
+                target: item.name,
+                label: "High-risk suspect remains at large",
+                title: item.name,
+                detail: `${item.threat} threat${item.caseNums?.length ? ` · linked to ${item.caseNums.length} case(s)` : ""}`,
+            })),
+        ...evidence
+            .filter((item) => item.status === "Secured" && daysSince(item.date) > 10)
+            .map((item) => ({
+                id: `evidence-${item.id}`,
+                tone: "warning",
+                tab: "cases",
+                target: item.caseNum,
+                label: "Evidence awaiting analysis",
+                title: item.type,
+                detail: `${item.caseNum} · secured ${formatRelativeAge(item.date)}`,
+            })),
+        ...arrests
+            .filter((item) => item.bail === "Pending")
+            .map((item) => ({
+                id: `arrest-${item.id}`,
+                tone: "info",
+                tab: "cases",
+                target: item.caseNum,
+                label: "Pending bail review",
+                title: item.suspect,
+                detail: `${item.caseNum} · ${formatDateLabel(item.date)}`,
+            })),
+        ...witnesses
+            .filter((item) => item.protectionNeeded || item.credibility <= 3)
+            .map((item) => ({
+                id: `witness-${item.id}`,
+                tone: item.protectionNeeded ? "warning" : "info",
+                tab: "cases",
+                target: item.caseNum,
+                label: item.protectionNeeded ? "Witness protection attention required" : "Low-credibility testimony flagged",
+                title: item.name,
+                detail: `${item.caseNum} · credibility ${item.credibility}/10`,
+            })),
+    ]
+        .sort((a, b) => {
+            const toneWeight = { critical: 3, warning: 2, info: 1 };
+            return (toneWeight[b.tone] || 0) - (toneWeight[a.tone] || 0);
+        })
+        .slice(0, 10);
+
+    const timeline = [
+        ...enrichedCases.map((item) => ({
+            id: `case-${item.id}`,
+            when: safeDateValue(item.updatedAt || item.reportedDate || item.date),
+            kind: "Case",
+            tone: PRI_C[item.priority] || C.textD,
+            title: item.title,
+            detail: `${item.num} · ${item.status}`,
+            tab: "cases",
+            target: item.num,
+        })),
+        ...evidence.map((item) => ({
+            id: `e-${item.id}`,
+            when: safeDateValue(item.date),
+            kind: "Evidence",
+            tone: EVID_SC[item.status] || C.textD,
+            title: item.type,
+            detail: `${item.caseNum} · ${item.status}`,
+            tab: "cases",
+            target: item.caseNum,
+        })),
+        ...arrests.map((item) => ({
+            id: `a-${item.id}`,
+            when: safeDateValue(item.date),
+            kind: "Arrest",
+            tone: BAIL_C[item.bail] || C.textD,
+            title: item.suspect,
+            detail: `${item.caseNum} · bail ${item.bail}`,
+            tab: "cases",
+            target: item.caseNum,
+        })),
+        ...witnesses.map((item) => ({
+            id: `w-${item.id}`,
+            when: safeDateValue(item.date),
+            kind: "Witness",
+            tone: item.protectionNeeded ? C.amberL : C.blueL,
+            title: item.name,
+            detail: `${item.caseNum} · credibility ${item.credibility}/10`,
+            tab: "cases",
+            target: item.caseNum,
+        })),
+    ]
+        .filter((entry) => entry.when)
+        .sort((a, b) => b.when - a.when)
+        .slice(0, 12);
+
+    const workload = [...officers].sort((a, b) => b.cases - a.cases).slice(0, 6);
+    const hotspots = [...enrichedCases].sort((a, b) => b.urgency - a.urgency).slice(0, 5);
+
+    const searchIndex = [
+        ...enrichedCases.map((item) => ({
+            id: `case-${item.id}`,
+            entity: "Case",
+            title: item.title,
+            subtitle: `${item.num} · ${item.type} · ${item.loc}`,
+            meta: `${item.status} · ${item.priority}`,
+            tab: "cases",
+            target: item.num,
+            tone: PRI_C[item.priority] || C.textD,
+            query: [item.num, item.title, item.type, item.officer, item.loc, item.summary].join(" ").toLowerCase(),
+        })),
+        ...officers.map((item) => ({
+            id: `officer-${item.id}`,
+            entity: "Officer",
+            title: item.name,
+            subtitle: `${item.badge} · ${item.rank}`,
+            meta: `${item.status} · ${item.cases} active cases`,
+            tab: "officers",
+            target: item.name,
+            tone: (RANKS[item.rank] || RANKS.Constable).color,
+            query: [item.badge, item.name, item.rank, item.status, item.email, item.phone].join(" ").toLowerCase(),
+        })),
+        ...suspects.map((item) => ({
+            id: `suspect-${item.id}`,
+            entity: "Suspect",
+            title: item.name,
+            subtitle: `${item.alias || "No alias"} · ${item.threat} threat`,
+            meta: item.arrested ? "In custody" : "At large",
+            tab: "suspects",
+            target: item.name,
+            tone: THREAT_C[item.threat] || C.textD,
+            query: [item.name, item.alias, item.threat, item.desc, item.history, ...(item.caseNums || [])].join(" ").toLowerCase(),
+        })),
+        ...evidence.map((item) => ({
+            id: `evidence-${item.id}`,
+            entity: "Evidence",
+            title: item.type,
+            subtitle: `${item.caseNum} · ${item.status}`,
+            meta: item.storage || "Storage not recorded",
+            tab: "cases",
+            target: item.caseNum,
+            tone: EVID_SC[item.status] || C.textD,
+            query: [item.caseNum, item.type, item.desc, item.storage, item.by].join(" ").toLowerCase(),
+        })),
+    ];
+
+    return {
+        caseMap,
+        enrichedCases,
+        alerts,
+        timeline,
+        workload,
+        hotspots,
+        searchIndex,
+        summary: {
+            openCases: enrichedCases.filter((item) => item.status === "Open").length,
+            activeCases: enrichedCases.filter((item) => item.status === "Under Investigation").length,
+            criticalCases: enrichedCases.filter((item) => item.priority === "Critical" && item.status !== "Closed").length,
+            staleCases: enrichedCases.filter((item) => item.stale).length,
+            atLarge: suspects.filter((item) => !item.arrested).length,
+            evidenceBacklog: evidence.filter((item) => item.status === "Secured").length,
+            witnessProtection: witnesses.filter((item) => item.protectionNeeded).length,
+            avgWorkload: workload.length ? Math.round(workload.reduce((sum, item) => sum + item.cases, 0) / workload.length) : 0,
+        },
+    };
 }
 
 /* ══════════════════════════════════════════════════════════════
@@ -1072,6 +1353,305 @@ function ScopeBadge({ scope }) {
     );
 }
 
+function SignalCard({ label, value, sub, color = C.blueL }) {
+    return (
+        <div className="card-h" style={{
+            background: `linear-gradient(140deg,${C.card},${C.cardB})`,
+            border: `1px solid ${C.border}`,
+            borderRadius: 8,
+            padding: "18px 18px 16px",
+            minHeight: 118,
+            position: "relative",
+            overflow: "hidden"
+        }}>
+            <div style={{
+                position: "absolute",
+                inset: "auto -20px -20px auto",
+                width: 84,
+                height: 84,
+                borderRadius: "50%",
+                background: `${color}12`,
+                filter: "blur(2px)",
+            }} />
+            <div style={{
+                color: C.textD,
+                fontSize: 8,
+                letterSpacing: 1.8,
+                textTransform: "uppercase",
+                fontFamily: "'DM Mono',monospace",
+                marginBottom: 8
+            }}>{label}</div>
+            <div style={{
+                color,
+                fontFamily: "'Playfair Display',serif",
+                fontSize: 32,
+                fontWeight: 700,
+                lineHeight: 1
+            }}>{value}</div>
+            <div style={{ color: C.textM, fontSize: 11, marginTop: 8, lineHeight: 1.5 }}>{sub}</div>
+        </div>
+    );
+}
+
+function FilterChip({ label, active, onClick, color = C.goldL }) {
+    return (
+        <button onClick={onClick} style={{
+            border: `1px solid ${active ? color : C.borderM}`,
+            background: active ? `${color}16` : `${C.surface}d0`,
+            color: active ? color : C.textM,
+            borderRadius: 999,
+            padding: "7px 12px",
+            fontSize: 10,
+            letterSpacing: 1,
+            textTransform: "uppercase",
+            cursor: "pointer",
+            fontFamily: "'DM Mono',monospace",
+            transition: "all .18s ease"
+        }}>
+            {label}
+        </button>
+    );
+}
+
+function IntelligencePanel({ title, sub, action, children }) {
+    return (
+        <div style={{
+            background: `linear-gradient(140deg,${C.card},${C.cardB})`,
+            border: `1px solid ${C.border}`,
+            borderRadius: 8,
+            overflow: "hidden"
+        }}>
+            <div style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "flex-start",
+                gap: 14,
+                padding: "16px 18px",
+                borderBottom: `1px solid ${C.border}`
+            }}>
+                <div>
+                    <div style={{
+                        color: C.white,
+                        fontSize: 17,
+                        fontWeight: 600,
+                        fontFamily: "'Playfair Display',serif",
+                        marginBottom: 4
+                    }}>{title}</div>
+                    {sub && <div style={{
+                        color: C.textD,
+                        fontSize: 9,
+                        fontFamily: "'DM Mono',monospace",
+                        letterSpacing: .8
+                    }}>{sub}</div>}
+                </div>
+                {action}
+            </div>
+            <div style={{ padding: 18 }}>{children}</div>
+        </div>
+    );
+}
+
+function OperationsModule({ officer, insights, query, setQuery, onJump, onComplaint }) {
+    const results = query.trim()
+        ? insights.searchIndex.filter((entry) => entry.query.includes(query.trim().toLowerCase())).slice(0, 8)
+        : insights.searchIndex.slice(0, 6);
+
+    return (
+        <div>
+            <SectionHead
+                title="Mission Control"
+                sub={`${insights.alerts.length} active attention items · ${insights.timeline.length} recent operational updates`}
+                cta={onComplaint ? <Btn onClick={onComplaint}>File Complaint</Btn> : null}
+            />
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 12, marginBottom: 18 }}>
+                <SignalCard label="Critical Exposure" value={insights.summary.criticalCases} sub={`${insights.summary.staleCases} stale investigations still open`} color={C.redL} />
+                <SignalCard label="At-Large Watchlist" value={insights.summary.atLarge} sub={`${insights.summary.witnessProtection} witness protection flags`} color={C.amberL} />
+                <SignalCard label="Evidence Backlog" value={insights.summary.evidenceBacklog} sub="Secured items still awaiting forensic progression" color={C.blueL} />
+                <SignalCard label="Team Load" value={insights.summary.avgWorkload} sub={`${officer.dept || "Department"} average cases across busiest officers`} color={C.goldL} />
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 14, marginBottom: 18 }}>
+                <IntelligencePanel title="Unified Search" sub="Jump across cases, officers, suspects, and evidence from one place">
+                    <input
+                        className="fi-f"
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        placeholder="Search case number, officer badge, suspect alias, evidence description..."
+                        style={{
+                            width: "100%",
+                            background: `linear-gradient(180deg, ${C.cardB}, ${C.surface})`,
+                            border: `1px solid ${C.borderM}`,
+                            borderRadius: 12,
+                            padding: "13px 15px",
+                            color: C.text,
+                            fontSize: 13,
+                            marginBottom: 14
+                        }}
+                    />
+                    <div style={{ display: "grid", gap: 10 }}>
+                        {results.map((entry) => (
+                            <button
+                                key={entry.id}
+                                onClick={() => onJump(entry.tab, entry.target)}
+                                style={{
+                                    textAlign: "left",
+                                    padding: "14px 15px",
+                                    borderRadius: 8,
+                                    border: `1px solid ${C.border}`,
+                                    background: `${C.surface}d0`,
+                                    cursor: "pointer",
+                                    transition: "all .18s ease"
+                                }}
+                            >
+                                <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginBottom: 6 }}>
+                                    <span style={{ color: entry.tone, fontSize: 10, fontFamily: "'DM Mono',monospace", letterSpacing: 1.1, textTransform: "uppercase" }}>{entry.entity}</span>
+                                    <span style={{ color: C.textD, fontSize: 9, fontFamily: "'DM Mono',monospace" }}>{entry.meta}</span>
+                                </div>
+                                <div style={{ color: C.white, fontWeight: 600, fontSize: 13, marginBottom: 4 }}>{entry.title}</div>
+                                <div style={{ color: C.textM, fontSize: 11, lineHeight: 1.5 }}>{entry.subtitle}</div>
+                            </button>
+                        ))}
+                        {!results.length && (
+                            <div style={{ padding: "20px 10px", color: C.textD, fontSize: 11, fontFamily: "'DM Mono',monospace" }}>
+                                No indexed records match the current search.
+                            </div>
+                        )}
+                    </div>
+                </IntelligencePanel>
+
+                <IntelligencePanel
+                    title="Action Queue"
+                    sub="Prioritized signals generated from case urgency, threat levels, custody, and evidence backlog"
+                    action={<Badge label={`${insights.alerts.length} alerts`} color={insights.alerts.length ? C.redL : C.textD} />}
+                >
+                    <div style={{ display: "grid", gap: 10 }}>
+                        {insights.alerts.map((alert) => {
+                            const tone = alert.tone === "critical" ? C.redL : alert.tone === "warning" ? C.amberL : C.blueL;
+                            return (
+                                <button
+                                    key={alert.id}
+                                    onClick={() => onJump(alert.tab, alert.target)}
+                                    style={{
+                                        textAlign: "left",
+                                        padding: "12px 13px",
+                                        borderRadius: 8,
+                                        border: `1px solid ${tone}24`,
+                                        background: `${tone}10`,
+                                        cursor: "pointer"
+                                    }}
+                                >
+                                    <div style={{ color: tone, fontSize: 9, fontFamily: "'DM Mono',monospace", letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 5 }}>
+                                        {alert.label}
+                                    </div>
+                                    <div style={{ color: C.white, fontSize: 13, fontWeight: 600, marginBottom: 4 }}>{alert.title}</div>
+                                    <div style={{ color: C.textM, fontSize: 11, lineHeight: 1.5 }}>{alert.detail}</div>
+                                </button>
+                            );
+                        })}
+                        {!insights.alerts.length && (
+                            <div style={{ color: C.textD, fontSize: 11, fontFamily: "'DM Mono',monospace" }}>
+                                No urgent attention items are currently flagged in this workspace.
+                            </div>
+                        )}
+                    </div>
+                </IntelligencePanel>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 14 }}>
+                <IntelligencePanel title="Hot Cases" sub="Highest urgency cases based on age, priority, status, and linked activity">
+                    <div style={{ display: "grid", gap: 10 }}>
+                        {insights.hotspots.map((item) => (
+                            <button
+                                key={item.id}
+                                onClick={() => onJump("cases", item.num)}
+                                style={{
+                                    textAlign: "left",
+                                    padding: "13px 14px",
+                                    borderRadius: 8,
+                                    border: `1px solid ${C.border}`,
+                                    background: `${C.surface}d0`,
+                                    cursor: "pointer"
+                                }}
+                            >
+                                <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginBottom: 7 }}>
+                                    <span style={{ color: C.gold, fontSize: 10, fontFamily: "'DM Mono',monospace" }}>{item.num}</span>
+                                    <Badge label={`Heat ${item.urgency}`} color={item.urgency >= 75 ? C.redL : item.urgency >= 55 ? C.amberL : C.blueL} />
+                                </div>
+                                <div style={{ color: C.white, fontSize: 13, fontWeight: 600, marginBottom: 4 }}>{item.title}</div>
+                                <div style={{ color: C.textM, fontSize: 11, lineHeight: 1.5 }}>
+                                    {item.type} · {item.loc} · {item.counts.evidence} evidence · {item.counts.suspects} suspects
+                                </div>
+                            </button>
+                        ))}
+                    </div>
+                </IntelligencePanel>
+
+                <IntelligencePanel title="Recent Timeline" sub="Newest activity signals across cases, evidence, arrests, and witness statements">
+                    <div style={{ display: "grid", gap: 12 }}>
+                        {insights.timeline.map((entry) => (
+                            <button
+                                key={entry.id}
+                                onClick={() => onJump(entry.tab, entry.target)}
+                                style={{
+                                    textAlign: "left",
+                                    display: "grid",
+                                    gridTemplateColumns: "12px 1fr",
+                                    gap: 12,
+                                    background: "transparent",
+                                    border: "none",
+                                    padding: 0,
+                                    cursor: "pointer"
+                                }}
+                            >
+                                <div style={{ display: "flex", justifyContent: "center" }}>
+                                    <span style={{
+                                        marginTop: 5,
+                                        width: 8,
+                                        height: 8,
+                                        borderRadius: "50%",
+                                        background: entry.tone,
+                                        boxShadow: `0 0 10px ${entry.tone}70`
+                                    }} />
+                                </div>
+                                <div style={{ paddingBottom: 10, borderBottom: `1px solid ${C.border}35` }}>
+                                    <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginBottom: 4 }}>
+                                        <span style={{ color: entry.tone, fontSize: 9, fontFamily: "'DM Mono',monospace", letterSpacing: 1.1, textTransform: "uppercase" }}>{entry.kind}</span>
+                                        <span style={{ color: C.textD, fontSize: 9, fontFamily: "'DM Mono',monospace" }}>{formatDateLabel(entry.when)}</span>
+                                    </div>
+                                    <div style={{ color: C.white, fontWeight: 600, fontSize: 12, marginBottom: 4 }}>{entry.title}</div>
+                                    <div style={{ color: C.textM, fontSize: 11 }}>{entry.detail}</div>
+                                </div>
+                            </button>
+                        ))}
+                    </div>
+                </IntelligencePanel>
+
+                <IntelligencePanel title="Officer Loadout" sub="Quick look at the heaviest active caseloads in the department">
+                    <div style={{ display: "grid", gap: 12 }}>
+                        {insights.workload.map((item) => {
+                            const pct = clamp(item.cases * 12.5, 0, 100);
+                            const tone = item.cases >= 6 ? C.redL : item.cases >= 4 ? C.amberL : C.greenL;
+                            return (
+                                <div key={item.id} style={{ paddingBottom: 10, borderBottom: `1px solid ${C.border}35` }}>
+                                    <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginBottom: 6 }}>
+                                        <div>
+                                            <div style={{ color: C.white, fontSize: 12, fontWeight: 600 }}>{item.name}</div>
+                                            <div style={{ color: C.textD, fontSize: 9, fontFamily: "'DM Mono',monospace" }}>{item.badge} · {item.rank}</div>
+                                        </div>
+                                        <Badge label={`${item.cases} active`} color={tone} />
+                                    </div>
+                                    <ProgressBar pct={pct} color={tone} />
+                                </div>
+                            );
+                        })}
+                    </div>
+                </IntelligencePanel>
+            </div>
+        </div>
+    );
+}
+
 /* ══════════════════════════════════════════════════════════════
    COMPLAINT FORM  (4-step)
 ══════════════════════════════════════════════════════════════ */
@@ -1453,68 +2033,254 @@ function Dashboard({ officer, workspaceScope, cases, officers, suspects, arrests
 /* ══════════════════════════════════════════════════════════════
    CASES
 ══════════════════════════════════════════════════════════════ */
-function CasesModule({ cases, officers, onSaveCase, onDeleteCase, canEdit }) {
+function CasesModule({ cases, officers, onSaveCase, onDeleteCase, canEdit, insights, focusRecord, clearFocus }) {
     const [show, setShow] = useState(false);
     const [ed, setEd] = useState(null);
-    const [filt, setFilt] = useState({ status: "", priority: "", q: "" });
-    const blank = { num: "", title: "", status: "Open", priority: "Normal", date: "", type: "Theft", officer: "", loc: "" };
+    const [selectedCaseNum, setSelectedCaseNum] = useState("");
+    const [filt, setFilt] = useState({ status: "", priority: "", q: "", sort: "urgency" });
+    const blank = { num: "", title: "", desc: "", status: "Open", priority: "Normal", date: "", type: "Theft", officer: "", loc: "" };
     const [f, setF] = useState(blank);
     const U = (k, v) => setF(x => ({ ...x, [k]: v }));
 
-    const rows = cases.filter(c =>
-        (!filt.status || c.status === filt.status) &&
-        (!filt.priority || c.priority === filt.priority) &&
-        (!filt.q || c.title.toLowerCase().includes(filt.q.toLowerCase()) ||
-            c.num.toLowerCase().includes(filt.q.toLowerCase()))
-    );
+    const sourceRows = insights?.enrichedCases?.length
+        ? insights.enrichedCases
+        : cases.map((item) => ({ ...item, counts: { suspects: 0, evidence: 0, arrests: 0, victims: 0, witnesses: 0 }, urgency: PRIORITY_WEIGHT[item.priority] * 20, stale: false, summary: item.desc || item.title }));
 
+    useEffect(() => {
+        if (focusRecord?.tab !== "cases" || !focusRecord.target) return;
+        setFilt((current) => ({ ...current, q: focusRecord.target }));
+        setSelectedCaseNum(focusRecord.target);
+        clearFocus?.();
+    }, [focusRecord, clearFocus]);
+
+    let rows = sourceRows.filter((item) => {
+        const query = filt.q.trim().toLowerCase();
+        return (!filt.status || item.status === filt.status) &&
+            (!filt.priority || item.priority === filt.priority) &&
+            (!query || [item.title, item.num, item.type, item.officer, item.loc, item.summary].join(" ").toLowerCase().includes(query));
+    });
+
+    rows = [...rows].sort((a, b) => {
+        if (filt.sort === "priority") return (PRIORITY_WEIGHT[b.priority] || 0) - (PRIORITY_WEIGHT[a.priority] || 0);
+        if (filt.sort === "recent") return (safeDateValue(b.updatedAt || b.date)?.getTime() || 0) - (safeDateValue(a.updatedAt || a.date)?.getTime() || 0);
+        if (filt.sort === "title") return a.title.localeCompare(b.title);
+        return (b.urgency || 0) - (a.urgency || 0);
+    });
+
+    useEffect(() => {
+        if (!rows.length) {
+            setSelectedCaseNum("");
+            return;
+        }
+        if (!rows.some((item) => item.num === selectedCaseNum)) {
+            setSelectedCaseNum(rows[0].num);
+        }
+    }, [rows, selectedCaseNum]);
+
+    const selectedCase = rows.find((item) => item.num === selectedCaseNum) || rows[0] || null;
     const save = async () => {
         if (await onSaveCase(f, ed)) {
-            setShow(false); setEd(null); setF(blank);
+            setShow(false);
+            setEd(null);
+            setF(blank);
         }
     };
     const del = async (id) => { if (confirm("Delete case record?")) await onDeleteCase(id); };
-    const edit = c => { setF({ ...c }); setEd(c.id); setShow(true); };
+    const edit = (item) => {
+        setF({
+            num: item.num,
+            title: item.title,
+            desc: item.desc || "",
+            status: item.status,
+            priority: item.priority,
+            date: item.date || "",
+            type: item.type,
+            officer: item.officer,
+            loc: item.loc,
+        });
+        setEd(item.id);
+        setShow(true);
+    };
 
+    const summary = insights?.summary || {
+        openCases: rows.filter((item) => item.status === "Open").length,
+        activeCases: rows.filter((item) => item.status === "Under Investigation").length,
+        criticalCases: rows.filter((item) => item.priority === "Critical" && item.status !== "Closed").length,
+        staleCases: rows.filter((item) => item.stale).length,
+    };
 
     return (
         <div>
-            <SectionHead title="Cases Registry" sub={`${rows.length} records matching filters`}
-                cta={canEdit ? <Btn onClick={() => { setF(blank); setEd(null); setShow(true); }}>Register Case</Btn> : null} />
-            <div style={{ display: "flex", gap: 10, marginBottom: 18, flexWrap: "wrap" }}>
-                <input className="fi-f" placeholder="Search title or case number..."
-                    value={filt.q} onChange={e => setFilt(f => ({ ...f, q: e.target.value }))}
-                    style={{
-                        flex: 1, minWidth: 200, background: C.surface, border: `1px solid ${C.border}`,
-                        borderRadius: 5, padding: "9px 13px", color: C.text, fontSize: 12
-                    }} />
-                {[["status", ["", "Open", "Under Investigation", "Closed", "Cold", "Referred"]],
-                ["priority", ["", "Low", "Normal", "High", "Critical"]]].map(([key, opts]) => (
-                    <select key={key} className="fi-f" value={filt[key]}
-                        onChange={e => setFilt(f => ({ ...f, [key]: e.target.value }))}
-                        style={{
-                            background: C.surface, border: `1px solid ${C.border}`, borderRadius: 5,
-                            padding: "9px 13px", color: filt[key] ? C.text : C.textM, fontSize: 12
-                        }}>
-                        {opts.map(o => <option key={o} value={o}>{o || `All ${key}s`}</option>)}
-                    </select>
+            <SectionHead
+                title="Cases Registry"
+                sub={`${rows.length} operational case files visible in the current scope`}
+                cta={canEdit ? <Btn onClick={() => { setF(blank); setEd(null); setShow(true); }}>Register Case</Btn> : null}
+            />
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginBottom: 18 }}>
+                <SignalCard label="Open" value={summary.openCases} sub="Fresh cases waiting for movement" color={C.amberL} />
+                <SignalCard label="Investigating" value={summary.activeCases} sub="Active investigative workload" color={C.blueL} />
+                <SignalCard label="Critical" value={summary.criticalCases} sub="Highest-priority records" color={C.redL} />
+                <SignalCard label="Stale" value={summary.staleCases} sub="Open cases older than 3 weeks" color={C.goldL} />
+            </div>
+
+            <div style={{ display: "flex", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
+                {["", "Open", "Under Investigation", "Closed", "Cold", "Referred"].map((status) => (
+                    <FilterChip
+                        key={status || "all"}
+                        label={status || "All statuses"}
+                        active={filt.status === status}
+                        onClick={() => setFilt((current) => ({ ...current, status }))}
+                        color={status ? (STATUS_C[status] || C.goldL) : C.goldL}
+                    />
                 ))}
             </div>
-            <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 6, overflow: "hidden" }}>
-                <DataTable cols={["Case No.", "Title", "Type", "Status", "Priority", "Officer", "Actions"]} rows={rows}
-                    renderRow={c => [
-                        <Td key="n" mono><span style={{ color: C.gold, fontWeight: 600 }}>{c.num}</span></Td>,
-                        <Td key="t"><span style={{ fontWeight: 500 }}>{c.title}</span></Td>,
-                        <Td key="ty"><span style={{ color: C.textM }}>{c.type}</span></Td>,
-                        <Td key="s"><StatusPill label={c.status} color={STATUS_C[c.status]} /></Td>,
-                        <Td key="p"><Badge label={c.priority} color={PRI_C[c.priority]} /></Td>,
-                        <Td key="o"><span style={{ color: C.text, fontSize: 12 }}>{c.officer}</span></Td>,
-                        <Td key="a"><div style={{ display: "flex", gap: 8 }}>
-                            {canEdit && <Btn size="sm" variant="navy" onClick={() => edit(c)}>Edit</Btn>}
-                            {canEdit && <Btn size="sm" variant="danger" onClick={() => del(c.id)}>Delete</Btn>}
-                        </div></Td>,
-                    ]} />
+
+            <div style={{ display: "flex", gap: 10, marginBottom: 18, flexWrap: "wrap" }}>
+                <input
+                    className="fi-f"
+                    placeholder="Search title, case number, offence type, location, or officer..."
+                    value={filt.q}
+                    onChange={e => setFilt(current => ({ ...current, q: e.target.value }))}
+                    style={{
+                        flex: 1,
+                        minWidth: 240,
+                        background: C.surface,
+                        border: `1px solid ${C.border}`,
+                        borderRadius: 10,
+                        padding: "11px 13px",
+                        color: C.text,
+                        fontSize: 12
+                    }}
+                />
+                <select className="fi-f" value={filt.priority}
+                    onChange={e => setFilt(current => ({ ...current, priority: e.target.value }))}
+                    style={{
+                        background: C.surface,
+                        border: `1px solid ${C.border}`,
+                        borderRadius: 10,
+                        padding: "11px 13px",
+                        color: filt.priority ? C.text : C.textM,
+                        fontSize: 12
+                    }}>
+                    {["", "Low", "Normal", "High", "Critical"].map((option) => <option key={option} value={option}>{option || "All priorities"}</option>)}
+                </select>
+                <select className="fi-f" value={filt.sort}
+                    onChange={e => setFilt(current => ({ ...current, sort: e.target.value }))}
+                    style={{
+                        background: C.surface,
+                        border: `1px solid ${C.border}`,
+                        borderRadius: 10,
+                        padding: "11px 13px",
+                        color: C.text,
+                        fontSize: 12
+                    }}>
+                    <option value="urgency">Sort by heat</option>
+                    <option value="recent">Sort by recent activity</option>
+                    <option value="priority">Sort by priority</option>
+                    <option value="title">Sort alphabetically</option>
+                </select>
             </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 14 }}>
+                <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 8, overflow: "hidden" }}>
+                    <DataTable
+                        cols={["Case No.", "Title", "Status", "Priority", "Heat", "Linked", "Actions"]}
+                        rows={rows}
+                        renderRow={item => [
+                            <Td key="n" mono><span style={{ color: C.gold, fontWeight: 600 }}>{item.num}</span></Td>,
+                            <Td key="t">
+                                <button onClick={() => setSelectedCaseNum(item.num)} style={{ background: "transparent", border: "none", padding: 0, color: "inherit", textAlign: "left", cursor: "pointer" }}>
+                                    <div style={{ color: C.white, fontWeight: 600, marginBottom: 4 }}>{item.title}</div>
+                                    <div style={{ color: C.textD, fontSize: 10 }}>{item.type} · {item.loc}</div>
+                                </button>
+                            </Td>,
+                            <Td key="s"><StatusPill label={item.status} color={STATUS_C[item.status]} /></Td>,
+                            <Td key="p"><Badge label={item.priority} color={PRI_C[item.priority]} /></Td>,
+                            <Td key="h"><Badge label={`${item.urgency}`} color={item.urgency >= 75 ? C.redL : item.urgency >= 55 ? C.amberL : C.blueL} /></Td>,
+                            <Td key="l">
+                                <span style={{ color: C.textM, fontSize: 11, lineHeight: 1.5 }}>
+                                    {item.counts.suspects}S · {item.counts.evidence}E · {item.counts.witnesses}W
+                                </span>
+                            </Td>,
+                            <Td key="a"><div style={{ display: "flex", gap: 8 }}>
+                                <Btn size="sm" variant="ghost" onClick={() => setSelectedCaseNum(item.num)}>Inspect</Btn>
+                                {canEdit && <Btn size="sm" variant="navy" onClick={() => edit(item)}>Edit</Btn>}
+                                {canEdit && <Btn size="sm" variant="danger" onClick={() => del(item.id)}>Delete</Btn>}
+                            </div></Td>,
+                        ]}
+                    />
+                </div>
+
+                <IntelligencePanel
+                    title={selectedCase ? selectedCase.title : "Case Inspector"}
+                    sub={selectedCase ? `${selectedCase.num} · ${selectedCase.type} · ${selectedCase.loc}` : "Select a case to inspect its operational context"}
+                    action={selectedCase ? <Badge label={`Heat ${selectedCase.urgency}`} color={selectedCase.urgency >= 75 ? C.redL : selectedCase.urgency >= 55 ? C.amberL : C.blueL} /> : null}
+                >
+                    {selectedCase ? (
+                        <div style={{ display: "grid", gap: 16 }}>
+                            <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+                                {[
+                                    ["Status", selectedCase.status, STATUS_C[selectedCase.status] || C.textD],
+                                    ["Priority", selectedCase.priority, PRI_C[selectedCase.priority] || C.textD],
+                                    ["Lead Officer", selectedCase.officer, C.goldL],
+                                    ["Officer Role", selectedCase.role || "Assigned", C.blueL],
+                                ].map(([label, value, color]) => (
+                                    <div key={label} style={{ background: `${C.surface}cc`, border: `1px solid ${C.border}`, borderRadius: 8, padding: "11px 12px" }}>
+                                        <div style={{ color: C.textD, fontSize: 8, letterSpacing: 1.2, textTransform: "uppercase", fontFamily: "'DM Mono',monospace", marginBottom: 5 }}>{label}</div>
+                                        <div style={{ color, fontSize: 12, fontWeight: 600 }}>{value}</div>
+                                    </div>
+                                ))}
+                            </div>
+
+                            <div style={{ background: `${C.surface}cc`, border: `1px solid ${C.border}`, borderRadius: 8, padding: "14px 15px" }}>
+                                <div style={{ color: C.textD, fontSize: 8, letterSpacing: 1.2, textTransform: "uppercase", fontFamily: "'DM Mono',monospace", marginBottom: 7 }}>Narrative</div>
+                                <div style={{ color: C.textM, fontSize: 12, lineHeight: 1.7 }}>{selectedCase.summary}</div>
+                            </div>
+
+                            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
+                                {[
+                                    ["Suspects", selectedCase.counts.suspects],
+                                    ["Evidence", selectedCase.counts.evidence],
+                                    ["Arrests", selectedCase.counts.arrests],
+                                    ["Victims", selectedCase.counts.victims],
+                                    ["Witnesses", selectedCase.counts.witnesses],
+                                    ["Case Age", `${selectedCase.ageDays || 0}d`],
+                                ].map(([label, value]) => (
+                                    <div key={label} style={{ background: `${C.surface}cc`, border: `1px solid ${C.border}`, borderRadius: 8, padding: "12px 10px", textAlign: "center" }}>
+                                        <div style={{ color: C.textD, fontSize: 8, letterSpacing: 1.2, textTransform: "uppercase", fontFamily: "'DM Mono',monospace", marginBottom: 6 }}>{label}</div>
+                                        <div style={{ color: C.white, fontFamily: "'Playfair Display',serif", fontSize: 24, lineHeight: 1 }}>{value}</div>
+                                    </div>
+                                ))}
+                            </div>
+
+                            <div style={{ background: `${selectedCase.stale ? C.amberL : C.blueL}12`, border: `1px solid ${(selectedCase.stale ? C.amberL : C.blueL)}25`, borderRadius: 8, padding: "13px 14px" }}>
+                                <div style={{ color: selectedCase.stale ? C.amberL : C.blueL, fontSize: 9, letterSpacing: 1.2, textTransform: "uppercase", fontFamily: "'DM Mono',monospace", marginBottom: 6 }}>
+                                    Recommended next move
+                                </div>
+                                <div style={{ color: C.textM, fontSize: 12, lineHeight: 1.7 }}>
+                                    {selectedCase.priority === "Critical"
+                                        ? "Escalate review, verify assigned resources, and ensure the latest evidence and witness actions are moving today."
+                                        : selectedCase.stale
+                                            ? "This case has cooled operationally. Re-open the evidence trail, verify witness status, and confirm whether reassignment is needed."
+                                            : "Case activity looks healthy. Keep evidence, witness follow-up, and arrest posture aligned with the current objective."}
+                                </div>
+                            </div>
+
+                            <div style={{ color: C.textD, fontSize: 10, fontFamily: "'DM Mono',monospace", lineHeight: 1.8 }}>
+                                Incident date: {formatDateLabel(selectedCase.date)}<br />
+                                Last operational update: {formatDateLabel(selectedCase.updatedAt || selectedCase.reportedDate || selectedCase.date)}<br />
+                                Access role: {selectedCase.role || "Assigned"}
+                            </div>
+                        </div>
+                    ) : (
+                        <div style={{ color: C.textD, fontSize: 11, fontFamily: "'DM Mono',monospace" }}>
+                            No records match the current filters.
+                        </div>
+                    )}
+                </IntelligencePanel>
+            </div>
+
             {show && canEdit && (
                 <Modal title={ed ? "Edit Case" : "Register Case"} sub="Manav Rachna Police Department" onClose={() => { setShow(false); setEd(null); }}>
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
@@ -1522,6 +2288,7 @@ function CasesModule({ cases, officers, onSaveCase, onDeleteCase, canEdit }) {
                         <Inp label="Incident Date" type="date" value={f.date} onChange={v => U("date", v)} />
                     </div>
                     <Inp label="Case Title" required value={f.title} onChange={v => U("title", v)} placeholder="Descriptive title" />
+                    <Txta label="Case Narrative" value={f.desc} onChange={v => U("desc", v)} placeholder="What happened, who is involved, and what needs attention next?" rows={4} />
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
                         <Sel label="Offence Type" required value={f.type} onChange={v => U("type", v)}
                             opts={["Murder", "Robbery", "Cybercrime", "Narcotics", "Financial Fraud", "Theft", "Extortion", "Traffic Offence", "Assault", "Other"]} />
@@ -2031,6 +2798,9 @@ export default function App() {
     const [toast, setToast] = useState(null);
     const [workspaceLoading, setWorkspaceLoading] = useState(false);
     const [workspaceScope, setWorkspaceScope] = useState("assigned");
+    const [commandQuery, setCommandQuery] = useState("");
+    const [focusRecord, setFocusRecord] = useState(null);
+    const [lastSync, setLastSync] = useState(null);
 
     const notify = (msg, type = "ok") => {
         setToast({ msg, type });
@@ -2046,6 +2816,7 @@ export default function App() {
         setArrests(mapWorkspaceArrests(payload.data.arrests));
         setVictims(mapWorkspaceVictims(payload.data.victims));
         setWitnesses(mapWorkspaceWitnesses(payload.data.witnesses));
+        setLastSync(new Date());
     };
 
     const clearSession = () => {
@@ -2060,6 +2831,9 @@ export default function App() {
         setArrests(INIT_ARRESTS);
         setVictims(INIT_VICTIMS);
         setWitnesses(INIT_WITNESSES);
+        setCommandQuery("");
+        setFocusRecord(null);
+        setLastSync(null);
     };
 
     const loadWorkspace = async ({ silent = false } = {}) => {
@@ -2148,6 +2922,16 @@ export default function App() {
     }, [officer?.officerId, officer?.token]);
 
     const capabilities = getCapabilities(officer?.rankLevel);
+    const insights = buildWorkspaceInsights({ cases, officers, suspects, evidence, arrests, victims, witnesses });
+
+    const clearFocus = () => setFocusRecord(null);
+    const jumpTo = (nextTab, target = "") => {
+        setTab(nextTab);
+        setCommandQuery(target || "");
+        if (target) {
+            setFocusRecord({ tab: nextTab, target, stamp: Date.now() });
+        }
+    };
 
     const handleCaseSave = async (form, id) => {
         return runCrud(() => apiFetch(id ? `/cases/${id}` : "/cases", {
@@ -2271,7 +3055,7 @@ export default function App() {
             },
         }), `Complaint filed. Case number: ${data.num}`);
         if (created) {
-            setTab("cases");
+            jumpTo("cases", data.num);
         }
         /*
         setCases(cs => [...cs, {
@@ -2290,6 +3074,7 @@ export default function App() {
 
     const NAV = [
         { id: "dashboard", label: "Dashboard" },
+        { id: "operations", label: "Mission Control" },
         { id: "cases", label: "Cases" },
         { id: "officers", label: "Officers" },
         { id: "suspects", label: "Suspects" },
@@ -2470,7 +3255,8 @@ export default function App() {
                 )}
                 {/* Top bar */}
                 <div style={{
-                    display: "flex", justifyContent: "space-between", alignItems: "center",
+                    display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap",
+                    gap: 14,
                     marginBottom: 26, paddingBottom: 14, borderBottom: `1px solid ${C.border}`
                 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -2485,9 +3271,36 @@ export default function App() {
                             {officer.name} — {officer.badge}
                         </span>
                     </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                        <input
+                            className="fi-f"
+                            value={commandQuery}
+                            onChange={(e) => setCommandQuery(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                    setTab("operations");
+                                }
+                            }}
+                            placeholder="Search workspace..."
+                            style={{
+                                minWidth: 220,
+                                background: `${C.surface}d0`,
+                                border: `1px solid ${C.border}`,
+                                borderRadius: 999,
+                                padding: "8px 14px",
+                                color: C.text,
+                                fontSize: 11
+                            }}
+                        />
+                        <Btn size="sm" variant="ghost" onClick={() => setTab("operations")}>Open Mission Control</Btn>
+                        <Btn size="sm" variant="navy" onClick={() => loadWorkspace()}>Refresh</Btn>
                         <ScopeBadge scope={workspaceScope} />
                         <LiveClock />
+                        {lastSync && (
+                            <span style={{ color: C.textD, fontSize: 8, fontFamily: "'DM Mono',monospace", letterSpacing: .8 }}>
+                                Synced {lastSync.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
+                            </span>
+                        )}
                         {capabilities.canManageCases && <button className="btn-h" onClick={() => setShowComplaint(true)}
                             style={{
                                 background: `linear-gradient(135deg,${C.red},${C.redD})`,
@@ -2503,7 +3316,8 @@ export default function App() {
 
                 {/* Page content */}
                 {tab === "dashboard" && <Dashboard officer={officer} workspaceScope={workspaceScope} cases={cases} officers={officers} suspects={suspects} arrests={arrests} evidence={evidence} victims={victims} witnesses={witnesses} onComplaint={capabilities.canManageCases ? () => setShowComplaint(true) : null} />}
-                {tab === "cases" && <CasesModule cases={cases} officers={officers} onSaveCase={handleCaseSave} onDeleteCase={handleCaseDelete} canEdit={capabilities.canManageCases} />}
+                {tab === "operations" && <OperationsModule officer={officer} insights={insights} query={commandQuery} setQuery={setCommandQuery} onJump={jumpTo} onComplaint={capabilities.canManageCases ? () => setShowComplaint(true) : null} />}
+                {tab === "cases" && <CasesModule cases={cases} officers={officers} onSaveCase={handleCaseSave} onDeleteCase={handleCaseDelete} canEdit={capabilities.canManageCases} insights={insights} focusRecord={focusRecord} clearFocus={clearFocus} />}
                 {tab === "officers" && <OfficersModule officers={officers} onSaveOfficer={handleOfficerSave} onDeleteOfficer={handleOfficerDelete} canEdit={capabilities.canManageOfficers} />}
                 {tab === "suspects" && <SuspectsModule suspects={suspects} onSaveSuspect={handleSuspectSave} onDeleteSuspect={handleSuspectDelete} canEdit={capabilities.canManageRecords} />}
                 {tab === "evidence" && <EvidenceModule evidence={evidence} onSaveEvidence={handleEvidenceSave} onDeleteEvidence={handleEvidenceDelete} canEdit={capabilities.canManageRecords} />}
