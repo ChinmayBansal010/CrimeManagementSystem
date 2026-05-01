@@ -172,6 +172,7 @@ function mapWorkspaceSuspects(rows = []) {
         desc: row.physical_desc || "",
         history: row.criminal_history || "",
         caseNums: row.case_numbers || [],
+        caseNum: row.case_numbers?.[0] || "",
     }));
 }
 
@@ -2499,7 +2500,7 @@ function SuspectsModule({ suspects, onSaveSuspect, onDeleteSuspect, canEdit }) {
     const [show, setShow] = useState(false);
     const [ed, setEd] = useState(null);
     const [filt, setFilt] = useState({ q: "", status: "" });
-    const blank = { name: "", alias: "", threat: "Medium", arrested: false, phone: "", desc: "", history: "" };
+    const blank = { name: "", caseNum: "", alias: "", threat: "Medium", arrested: false, phone: "", desc: "", history: "" };
     const [f, setF] = useState(blank);
     const U = (k, v) => setF(x => ({ ...x, [k]: v }));
     const rows = suspects.filter((s) =>
@@ -2513,6 +2514,11 @@ function SuspectsModule({ suspects, onSaveSuspect, onDeleteSuspect, canEdit }) {
     );
 
     const save = async () => {
+        if (!String(f.caseNum || "").trim()) {
+            alert("Case Number is required to link the suspect.");
+            return;
+        }
+
         if (await onSaveSuspect(f, ed)) {
             setShow(false); setEd(null); setF(blank);
         }
@@ -2572,9 +2578,10 @@ function SuspectsModule({ suspects, onSaveSuspect, onDeleteSuspect, canEdit }) {
                 <Modal title={ed ? "Edit Suspect" : "Add Suspect"} onClose={() => { setShow(false); setEd(null); }}>
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                         <Inp label="Full Name" required value={f.name} onChange={v => U("name", v)} placeholder="Legal full name" />
-                        <Inp label="Alias" value={f.alias} onChange={v => U("alias", v)} placeholder="Known alias" />
+                        <Inp label="Case Number" required value={f.caseNum} onChange={v => U("caseNum", v)} placeholder="MRP/2024/XXX" />
                     </div>
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
+                        <Inp label="Alias" value={f.alias} onChange={v => U("alias", v)} placeholder="Known alias" />
                         <Sel label="Threat Level" value={f.threat} onChange={v => U("threat", v)} opts={["Unknown", "Low", "Medium", "High", "Extreme"]} />
                         <Inp label="Phone" value={f.phone} onChange={v => U("phone", v)} placeholder="If known" />
                     </div>

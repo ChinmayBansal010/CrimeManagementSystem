@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { pool } = require('../db');
 const { requireRankLevel } = require('../middleware/auth');
-const { splitFullName, syncSerialSequence } = require('../utils/route-helpers');
+const { splitFullName, syncSerialSequence, getCaseId } = require('../utils/route-helpers');
 
 // GET all suspects with person details
 router.get('/', async (req, res) => {
@@ -61,12 +61,20 @@ router.get('/:id', async (req, res) => {
 
 // POST create suspect
 router.post('/', requireRankLevel(3), async (req, res) => {
+    const client = await pool.connect();
     try {
-        const { first, last, dob, gender, phone, alias, threat, history, phys, name, desc, arrested } = req.body;
+        const { first, last, dob, gender, phone, alias, threat, history, phys, name, desc, arrested, caseNum, case_id, role } = req.body;
         const fullName = splitFullName(name || `${first || ''} ${last || ''}`.trim());
-        await syncSerialSequence('persons', 'person_id');
+        const resolvedCaseId = case_id || await getCaseId(caseNum);
 
-        const result = await pool.query(
+        if (!resolvedCaseId) {
+            return res.status(400).json({ success: false, error: 'Valid case number is required' });
+        }
+
+        await client.query('BEGIN');
+        await syncSerialSequence(client, 'persons', 'person_id');
+
+        const result = await client.query(
             'SELECT create_suspect($1,$2,$3,$4,$5,$6,$7,$8,$9) AS id',
             [
                 first || fullName.first,
@@ -82,29 +90,60 @@ router.post('/', requireRankLevel(3), async (req, res) => {
         );
 
         if (arrested !== undefined) {
-            await pool.query(
+            await client.query(
                 'UPDATE suspects SET is_arrested = $1 WHERE suspect_id = $2',
                 [arrested, result.rows[0].id]
             );
         }
 
+        await client.query(`
+            INSERT INTO case_suspects (case_id, suspect_id, role)
+            VALUES ($1, $2, $3)
+            ON CONFLICT (case_id, suspect_id) DO UPDATE
+            SET role = EXCLUDED.role
+        `, [resolvedCaseId, result.rows[0].id, role || 'Primary Suspect']);
+
+        await client.query('COMMIT');
         res.json({ success: true, id: result.rows[0].id });
     } catch (err) {
+        await client.query('ROLLBACK');
         res.status(500).json({ success: false, error: err.message });
+    } finally {
+        client.release();
     }
 });
 
 // UPDATE suspect
 router.put('/:id', requireRankLevel(3), async (req, res) => {
+    const client = await pool.connect();
     try {
-        const { alias, threat, history, phys, arrested, date, desc } = req.body;
-        const result = await pool.query(
+        const { alias, threat, history, phys, arrested, date, desc, caseNum, case_id, role } = req.body;
+        const resolvedCaseId = case_id || (caseNum ? await getCaseId(caseNum) : null);
+
+        await client.query('BEGIN');
+
+        const result = await client.query(
             'SELECT update_suspect($1,$2,$3,$4,$5,$6,$7) AS updated',
             [req.params.id, alias, threat, history, phys || desc, arrested, date]
         );
+
+        if (resolvedCaseId) {
+            await client.query('DELETE FROM case_suspects WHERE suspect_id = $1', [req.params.id]);
+            await client.query(`
+                INSERT INTO case_suspects (case_id, suspect_id, role)
+                VALUES ($1, $2, $3)
+                ON CONFLICT (case_id, suspect_id) DO UPDATE
+                SET role = EXCLUDED.role
+            `, [resolvedCaseId, req.params.id, role || 'Primary Suspect']);
+        }
+
+        await client.query('COMMIT');
         res.json({ success: result.rows[0].updated });
     } catch (err) {
+        await client.query('ROLLBACK');
         res.status(500).json({ success: false, error: err.message });
+    } finally {
+        client.release();
     }
 });
 
