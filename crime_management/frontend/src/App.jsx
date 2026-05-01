@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useId } from "react";
 
 /*
   MANAV RACHNA POLICE DEPARTMENT
@@ -78,6 +78,8 @@ const INIT_VICTIMS = [];
 const INIT_WITNESSES = [];
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api").replace(/\/$/, "");
 const SESSION_STORAGE_KEY = "crime_management_officer_session";
+const APP_NAME = "MR Police CMS";
+const APP_SUBTITLE = "Manav Rachna Police Department";
 const DEMO_CREDENTIALS = [
     { badge: "MUM002", password: "Police@123", label: "Mumbai Central", access: "Inspector" },
     { badge: "MUM101", password: "Police@123", label: "Mumbai East", access: "Deputy Superintendent" },
@@ -118,6 +120,31 @@ function useIsMobile(breakpoint = 780) {
     }, [breakpoint]);
 
     return isMobile;
+}
+
+function AppMark({ size = 32 }) {
+    const shieldId = useId();
+    const coreId = useId();
+    return (
+        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true" style={{ display: "block" }}>
+            <defs>
+                <linearGradient id={shieldId} x1="12" y1="8" x2="52" y2="58" gradientUnits="userSpaceOnUse">
+                    <stop stopColor={C.goldL} />
+                    <stop offset="0.55" stopColor={C.redL} />
+                    <stop offset="1" stopColor={C.redD} />
+                </linearGradient>
+                <linearGradient id={coreId} x1="32" y1="18" x2="32" y2="48" gradientUnits="userSpaceOnUse">
+                    <stop stopColor="#fff3cf" />
+                    <stop offset="1" stopColor={C.gold} />
+                </linearGradient>
+            </defs>
+            <path d="M32 5 52 13v15c0 14.8-7.98 24.87-20 31-12.02-6.13-20-16.2-20-31V13L32 5Z" fill={`${C.card}E6`} stroke={`${C.goldL}99`} strokeWidth="2" />
+            <path d="M32 10.5 47 16.4v11.2c0 11.38-5.87 19.2-15 24.17-9.13-4.97-15-12.79-15-24.17V16.4l15-5.9Z" fill={`url(#${shieldId})`} />
+            <path d="m32 20 3.1 6.52 7.16.87-5.28 4.71 1.43 6.91L32 35.56l-6.41 3.45 1.43-6.91-5.28-4.71 7.16-.87L32 20Z" fill={`url(#${coreId})`} />
+            <path d="M24 45c2.38-3.22 5.03-4.83 8-4.83S37.62 41.78 40 45" stroke="#fff3cf" strokeLinecap="round" strokeWidth="2.2" />
+            <circle cx="32" cy="31.2" r="2.6" fill={`${C.card}CC`} />
+        </svg>
+    );
 }
 
 function getCapabilities(rankLevel = 0) {
@@ -543,6 +570,11 @@ input,select,textarea,button{font-family:'Manrope',sans-serif;}
 @keyframes popIn{from{opacity:0;transform:scale(.92);}to{opacity:1;transform:scale(1);}}
 @keyframes atLargePulse{0%,100%{border-color:${C.red}60;}50%{border-color:${C.red}20;}}
 @keyframes toastIn{from{opacity:0;transform:translateY(-16px);}to{opacity:1;transform:translateY(0);}}
+@keyframes orbitDrift{0%,100%{transform:translate3d(0,0,0) rotate(0deg);}33%{transform:translate3d(8px,-12px,0) rotate(6deg);}66%{transform:translate3d(-10px,10px,0) rotate(-6deg);}}
+@keyframes panelFloat{0%,100%{transform:translateY(0);}50%{transform:translateY(-6px);}}
+@keyframes pulseRing{0%{transform:scale(.92);opacity:.22;}70%{transform:scale(1.18);opacity:0;}100%{transform:scale(1.18);opacity:0;}}
+@keyframes traceSweep{0%{transform:translateX(-120%);}100%{transform:translateX(220%);}}
+@keyframes cardBreath{0%,100%{transform:translateY(0) scale(1);}50%{transform:translateY(-4px) scale(1.006);}}
 
 /* ── Utility ── */
 .fu{animation:fadeUp .4s cubic-bezier(.22,1,.36,1) both;}
@@ -583,7 +615,7 @@ input,select,textarea,button{font-family:'Manrope',sans-serif;}
 @media (max-width: 900px){
   .login-shell{flex-direction:column;}
   .login-brand-panel{display:none !important;}
-  .login-form-panel{padding:40px 32px !important;min-height:100vh;display:flex !important;align-items:center !important;justify-content:center !important;}
+  .login-form-panel{padding:40px 32px !important;min-height:100dvh;display:flex !important;align-items:center !important;justify-content:center !important;}
   .login-form-inner{max-width:480px !important;width:100% !important;}
   .login-form-card{padding:28px 24px !important;}
 }
@@ -645,16 +677,19 @@ function AnimNum({ val, dur = 900 }) {
 }
 
 /* ── Particle canvas for login ───────────────────── */
-function ParticleCanvas() {
+function ParticleCanvas({ compact = false }) {
     const ref = useRef(null);
     useEffect(() => {
         const c = ref.current; if (!c) return;
         const ctx = c.getContext("2d");
         const resize = () => { c.width = c.offsetWidth; c.height = c.offsetHeight; };
         resize(); window.addEventListener("resize", resize);
-        const pts = Array.from({ length: 70 }, () => ({
+        const pointCount = compact ? 32 : 70;
+        const drift = compact ? .18 : .25;
+        const linkDistance = compact ? 72 : 100;
+        const pts = Array.from({ length: pointCount }, () => ({
             x: Math.random() * c.width, y: Math.random() * c.height,
-            vx: (Math.random() - .5) * .25, vy: (Math.random() - .5) * .25,
+            vx: (Math.random() - .5) * drift, vy: (Math.random() - .5) * drift,
             r: Math.random() * 1.2 + .3, a: Math.random() * .4 + .05,
             col: Math.random() > .6 ? [196, 151, 60] : [204, 31, 58],
         }));
@@ -670,15 +705,15 @@ function ParticleCanvas() {
             });
             for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
                 const dx = pts[i].x - pts[j].x, dy = pts[i].y - pts[j].y, d = Math.sqrt(dx * dx + dy * dy);
-                if (d < 100) {
+                if (d < linkDistance) {
                     ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y); ctx.lineTo(pts[j].x, pts[j].y);
-                    ctx.strokeStyle = `rgba(26,94,184,${.1 * (1 - d / 100)})`; ctx.lineWidth = .4; ctx.stroke();
+                    ctx.strokeStyle = `rgba(26,94,184,${.1 * (1 - d / linkDistance)})`; ctx.lineWidth = .4; ctx.stroke();
                 }
             }
             raf = requestAnimationFrame(draw);
         };
         draw(); return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", resize); };
-    }, []);
+    }, [compact]);
     return <canvas ref={ref} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }} />;
 }
 
@@ -692,6 +727,22 @@ function LoginPage({ onLogin }) {
     const [err, setErr] = useState("");
     const [loading, setLoading] = useState(false);
     const [phase, setPhase] = useState(0); // 0=idle,1=checking,2=ok,3=fail
+    const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 1280;
+    const compactLogin = viewportWidth <= 900;
+    const phoneLogin = viewportWidth <= 480;
+    const statusTone = phase === 2 ? C.greenL : phase === 3 ? C.redL : phase === 1 ? C.goldL : C.blueL;
+    const statusLabel = phase === 2 ? "Access granted" : phase === 3 ? "Verification failed" : phase === 1 ? "Verifying credentials" : "Secure channel ready";
+    const loginSignals = [
+        { label: "Case Feed", value: "Live", tone: C.greenL, sub: "Department data bridge online" },
+        { label: "Audit Trail", value: "Tracked", tone: C.goldL, sub: "Every sign-in is recorded" },
+        { label: "Role Scope", value: "Enforced", tone: C.blueL, sub: "Workspace visibility is rank-aware" },
+    ];
+    const loginMetrics = [
+        { label: "Identity Validation", pct: 96, tone: C.goldL },
+        { label: "Workspace Sync", pct: 88, tone: C.blueL },
+        { label: "Incident Feed", pct: 92, tone: C.redL },
+    ];
+    const accessLayers = ["End-to-end audit", "Rank scoped access", "Rapid field login"];
 
     /* scan-line animation for the left panel */
     const [scanY, setScanY] = useState(-4);
@@ -700,7 +751,7 @@ function LoginPage({ onLogin }) {
         return () => clearInterval(id);
     }, []);
 
-    const useDemo = ({ badge: demoBadge, password }) => {
+    const applyDemoCredentials = ({ badge: demoBadge, password }) => {
         setBadge(demoBadge);
         setPass(password);
         setErr("");
@@ -763,6 +814,7 @@ function LoginPage({ onLogin }) {
         @keyframes sealSpin{from{transform:rotate(0);}to{transform:rotate(360deg);}}
         @keyframes typeIn{from{width:0;opacity:0;}to{width:100%;opacity:1;}}
         @keyframes badgeGlow{0%,100%{box-shadow:0 0 0 0 rgba(196,151,60,.4);}50%{box-shadow:0 0 0 10px rgba(196,151,60,0);}}
+        @keyframes alertDrift{0%,100%{transform:translate3d(0,0,0);}50%{transform:translate3d(0,-4px,0);}}
       `}</style>
 
             {/* Subtle grid background */}
@@ -796,6 +848,36 @@ function LoginPage({ onLogin }) {
                     background: `linear-gradient(135deg,${C.red}15,transparent)`,
                     transform: "rotate(45deg)", borderRadius: 8, pointerEvents: "none"
                 }} />
+                {[
+                    { top: "14%", right: "12%", size: 92, tone: C.goldL, delay: "0s" },
+                    { top: "48%", right: "18%", size: 58, tone: C.blueL, delay: ".9s" },
+                    { bottom: "18%", right: "8%", size: 74, tone: C.redL, delay: ".35s" },
+                ].map((orb, i) => (
+                    <div
+                        key={i}
+                        style={{
+                            position: "absolute",
+                            top: orb.top,
+                            right: orb.right,
+                            bottom: orb.bottom,
+                            width: orb.size,
+                            height: orb.size,
+                            borderRadius: 18,
+                            border: `1px solid ${orb.tone}28`,
+                            background: `linear-gradient(180deg, ${orb.tone}14, transparent)`,
+                            boxShadow: `0 0 40px ${orb.tone}10`,
+                            backdropFilter: "blur(1px)",
+                            animation: `orbitDrift ${7 + i * 1.5}s ease-in-out ${orb.delay} infinite`
+                        }}
+                    >
+                        <div style={{
+                            position: "absolute",
+                            inset: 10,
+                            borderRadius: 14,
+                            border: `1px solid ${orb.tone}20`
+                        }} />
+                    </div>
+                ))}
 
                 {/* Header */}
                 <div style={{ position: "relative", zIndex: 1 }}>
@@ -812,12 +894,7 @@ function LoginPage({ onLogin }) {
                                 background: `radial-gradient(circle,${C.gold}12,transparent 70%)`,
                                 animation: "badgeGlow 3s ease-in-out infinite"
                             }}>
-                                <svg width={window.innerWidth <= 900 ? 24 : 36} height={window.innerWidth <= 900 ? 24 : 36} viewBox="0 0 36 36" fill="none">
-                                    <circle cx="18" cy="18" r="14" stroke={C.gold} strokeWidth="1.5" strokeDasharray="3 2" />
-                                    <polygon points="18,6 22,14 30,15 24,21 26,29 18,25 10,29 12,21 6,15 14,14"
-                                        fill="none" stroke={C.goldL} strokeWidth="1.2" />
-                                    <circle cx="18" cy="18" r="3" fill={C.gold} />
-                                </svg>
+                                <AppMark size={window.innerWidth <= 900 ? 24 : 36} />
                             </div>
                         </div>
                         <div style={{ animation: "panelSlide .8s .15s cubic-bezier(.22,1,.36,1) both" }}>
@@ -862,6 +939,112 @@ function LoginPage({ onLogin }) {
                         All sessions are logged and audited under the<br />
                         Information Technology Act, 2000.
                     </p>
+
+                    <div style={{
+                        marginTop: 28,
+                        display: "grid",
+                        gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+                        gap: 10,
+                        maxWidth: 420,
+                        animation: "panelSlide 1s .48s cubic-bezier(.22,1,.36,1) both"
+                    }}>
+                        {loginSignals.map((item, index) => (
+                            <div key={item.label} style={{
+                                padding: "12px 12px 13px",
+                                borderRadius: 10,
+                                border: `1px solid ${item.tone}24`,
+                                background: `linear-gradient(180deg, ${item.tone}12, rgba(12,16,32,.88))`,
+                                animation: `panelFloat ${4.5 + index * .6}s ease-in-out ${index * .25}s infinite`
+                            }}>
+                                <div style={{
+                                    color: item.tone,
+                                    fontSize: 8,
+                                    letterSpacing: 1.3,
+                                    textTransform: "uppercase",
+                                    fontFamily: "'DM Mono',monospace",
+                                    marginBottom: 8
+                                }}>{item.label}</div>
+                                <div style={{ color: C.white, fontSize: 15, fontWeight: 700, marginBottom: 5 }}>{item.value}</div>
+                                <div style={{ color: C.textD, fontSize: 9, lineHeight: 1.5 }}>{item.sub}</div>
+                            </div>
+                        ))}
+                    </div>
+
+                    <div style={{
+                        marginTop: 24,
+                        maxWidth: 420,
+                        padding: "14px 16px",
+                        borderRadius: 12,
+                        border: `1px solid ${C.borderM}`,
+                        background: "rgba(8,12,24,.72)",
+                        boxShadow: "0 18px 44px rgba(0,0,0,.22)",
+                        animation: "panelSlide 1.05s .56s cubic-bezier(.22,1,.36,1) both"
+                    }}>
+                        <div style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            marginBottom: 12
+                        }}>
+                            <span style={{ color: C.textM, fontSize: 9, fontFamily: "'DM Mono',monospace", letterSpacing: 1.4, textTransform: "uppercase" }}>
+                                Access Readiness
+                            </span>
+                            <span style={{ color: statusTone, fontSize: 9, fontFamily: "'DM Mono',monospace", letterSpacing: 1.2, textTransform: "uppercase" }}>
+                                {statusLabel}
+                            </span>
+                        </div>
+                        <div style={{ display: "grid", gap: 10 }}>
+                            {loginMetrics.map((metric) => (
+                                <div key={metric.label}>
+                                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 5 }}>
+                                        <span style={{ color: C.textM, fontSize: 10 }}>{metric.label}</span>
+                                        <span style={{ color: metric.tone, fontSize: 10, fontFamily: "'DM Mono',monospace" }}>{metric.pct}%</span>
+                                    </div>
+                                    <div style={{
+                                        height: 7,
+                                        borderRadius: 999,
+                                        overflow: "hidden",
+                                        background: `${C.surface}dd`,
+                                        border: `1px solid ${C.border}80`
+                                    }}>
+                                        <div style={{
+                                            "--pct": `${metric.pct}%`,
+                                            width: `${metric.pct}%`,
+                                            height: "100%",
+                                            borderRadius: 999,
+                                            background: `linear-gradient(90deg, ${metric.tone}90, ${metric.tone})`,
+                                            animation: "barFill .9s cubic-bezier(.22,1,.36,1) both"
+                                        }} />
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div style={{
+                        marginTop: 18,
+                        display: "flex",
+                        gap: 8,
+                        flexWrap: "wrap",
+                        maxWidth: 420,
+                        animation: "panelSlide 1.08s .62s cubic-bezier(.22,1,.36,1) both"
+                    }}>
+                        {accessLayers.map((item, index) => (
+                            <span key={item} style={{
+                                padding: "7px 10px",
+                                borderRadius: 999,
+                                border: `1px solid ${C.borderM}`,
+                                background: `${C.cardB}cc`,
+                                color: index === 0 ? C.goldL : index === 1 ? C.blueL : C.textM,
+                                fontSize: 9,
+                                fontFamily: "'DM Mono',monospace",
+                                letterSpacing: 1,
+                                textTransform: "uppercase"
+                            }}>
+                                {item}
+                            </span>
+                        ))}
+                    </div>
                 </div>
 
                 {/* Bottom info strip */}
@@ -898,8 +1081,38 @@ function LoginPage({ onLogin }) {
             {/* RIGHT — Auth Form */}
             <div className="login-form-panel" style={{
                 flex: 1, display: "flex", alignItems: "center", justifyContent: "center",
-                padding: window.innerWidth <= 900 ? 20 : 40, background: C.bg, position: "relative", minHeight: "100vh"
+                padding: window.innerWidth <= 900 ? 20 : 40, background: compactLogin ? "transparent" : C.bg, position: "relative", minHeight: "100vh"
             }}>
+
+                {compactLogin && (
+                    <div style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none" }}>
+                        <div style={{
+                            position: "absolute", inset: 0, opacity: .06,
+                            backgroundImage: `linear-gradient(${C.borderM} 1px,transparent 1px),linear-gradient(90deg,${C.borderM} 1px,transparent 1px)`,
+                            backgroundSize: phoneLogin ? "34px 34px" : "40px 40px"
+                        }} />
+                        <ParticleCanvas compact />
+                        <div style={{
+                            position: "absolute", inset: 0,
+                            background: `radial-gradient(circle at 16% 14%,${C.gold}18,transparent 24%),radial-gradient(circle at 84% 22%,${C.red}20,transparent 26%),radial-gradient(circle at 70% 80%,${C.blue}18,transparent 28%),linear-gradient(180deg,rgba(5,7,14,.2) 0%,rgba(5,7,14,.66) 54%,rgba(5,7,14,.92) 100%)`
+                        }} />
+                        <div style={{
+                            position: "absolute", top: `${scanY}%`, left: 0, right: 0, height: 2,
+                            background: `linear-gradient(90deg,transparent,${C.gold}55,transparent)`, opacity: .4
+                        }} />
+                        <div style={{
+                            position: "absolute", top: phoneLogin ? 24 : 36, right: phoneLogin ? 16 : 24,
+                            opacity: .16, transform: `rotate(12deg) scale(${phoneLogin ? 1.1 : 1.3})`
+                        }}>
+                            <AppMark size={phoneLogin ? 72 : 84} />
+                        </div>
+                        <div style={{
+                            position: "absolute", left: phoneLogin ? -30 : -10, bottom: phoneLogin ? 86 : 72,
+                            width: phoneLogin ? 120 : 150, height: phoneLogin ? 120 : 150, borderRadius: "50%",
+                            background: `radial-gradient(circle,${C.red}18,transparent 72%)`, filter: "blur(14px)", opacity: .45
+                        }} />
+                    </div>
+                )}
 
                 {/* Radial glow */}
                 <div style={{
@@ -913,6 +1126,83 @@ function LoginPage({ onLogin }) {
                     animation: "formSlide .6s .3s cubic-bezier(.22,1,.36,1) both",
                     position: "relative", padding: window.innerWidth <= 640 ? "0 8px" : "0"
                 }}>
+
+                    {compactLogin && (
+                        <div style={{
+                            marginBottom: 18,
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 12,
+                            padding: phoneLogin ? "10px 12px" : "12px 14px",
+                            border: `1px solid ${C.borderM}`,
+                            borderRadius: 8,
+                            background: "rgba(8,12,24,.68)",
+                            backdropFilter: "blur(10px)",
+                            boxShadow: "0 12px 32px rgba(0,0,0,.35)"
+                        }}>
+                            <div style={{
+                                width: phoneLogin ? 38 : 42,
+                                height: phoneLogin ? 38 : 42,
+                                borderRadius: 10,
+                                border: `1px solid ${C.gold}45`,
+                                background: `linear-gradient(180deg,${C.cardB},${C.panel})`,
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                flexShrink: 0
+                            }}>
+                                <AppMark size={phoneLogin ? 22 : 24} />
+                            </div>
+                            <div style={{ minWidth: 0 }}>
+                                <div style={{
+                                    color: C.white,
+                                    fontSize: phoneLogin ? 12 : 13,
+                                    fontWeight: 700,
+                                    letterSpacing: .2
+                                }}>{APP_NAME}</div>
+                                <div style={{
+                                    color: C.textD,
+                                    fontSize: 9,
+                                    fontFamily: "'DM Mono',monospace",
+                                    letterSpacing: 1.2,
+                                    textTransform: "uppercase"
+                                }}>{APP_SUBTITLE}</div>
+                            </div>
+                        </div>
+                    )}
+
+                    {compactLogin && (
+                        <div style={{
+                            display: "flex",
+                            gap: 8,
+                            flexWrap: "wrap",
+                            marginBottom: 16
+                        }}>
+                            {loginSignals.map((item) => (
+                                <div key={item.label} style={{
+                                    flex: "1 1 112px",
+                                    minWidth: phoneLogin ? 96 : 112,
+                                    padding: phoneLogin ? "9px 10px" : "10px 12px",
+                                    borderRadius: 10,
+                                    border: `1px solid ${item.tone}22`,
+                                    background: "rgba(8,12,24,.58)",
+                                    backdropFilter: "blur(8px)",
+                                    boxShadow: "0 10px 24px rgba(0,0,0,.18)"
+                                }}>
+                                    <div style={{
+                                        color: item.tone,
+                                        fontSize: 8,
+                                        fontFamily: "'DM Mono',monospace",
+                                        letterSpacing: 1.1,
+                                        textTransform: "uppercase",
+                                        marginBottom: 6
+                                    }}>{item.label}</div>
+                                    <div style={{ color: C.white, fontSize: 12, fontWeight: 700, marginBottom: 3 }}>{item.value}</div>
+                                    <div style={{ color: C.textD, fontSize: 9, lineHeight: 1.4 }}>{item.sub}</div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
 
                     <div style={{ marginBottom: 36 }}>
                         <div style={{
@@ -936,6 +1226,23 @@ function LoginPage({ onLogin }) {
                             color: C.textM, fontSize: window.innerWidth <= 480 ? 10 : 11, marginTop: 8, fontFamily: "'DM Mono',monospace",
                             letterSpacing: .3
                         }}>Enter your department badge and password</p>
+                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+                            {accessLayers.map((item, index) => (
+                                <span key={item} style={{
+                                    padding: "6px 10px",
+                                    borderRadius: 999,
+                                    background: `${C.cardB}d8`,
+                                    border: `1px solid ${C.borderM}`,
+                                    color: index === 0 ? C.goldL : index === 1 ? C.blueL : C.textM,
+                                    fontSize: 8,
+                                    fontFamily: "'DM Mono',monospace",
+                                    letterSpacing: 1,
+                                    textTransform: "uppercase"
+                                }}>
+                                    {item}
+                                </span>
+                            ))}
+                        </div>
                     </div>
 
                     {/* Form card */}
@@ -946,8 +1253,81 @@ function LoginPage({ onLogin }) {
                         borderRadius: 8, 
                         padding: window.innerWidth <= 480 ? "20px 16px" : window.innerWidth <= 900 ? "24px 20px" : "28px",
                         transition: "border-color .4s ease",
-                        boxShadow: `0 24px 60px rgba(0,0,0,.6),0 0 0 1px ${C.border}`
+                        boxShadow: `0 24px 60px rgba(0,0,0,.6),0 0 0 1px ${C.border}`,
+                        position: "relative",
+                        overflow: "hidden",
+                        animation: compactLogin ? "none" : "cardBreath 6.5s ease-in-out infinite"
                     }}>
+
+                        <div style={{
+                            position: "absolute",
+                            left: 0,
+                            right: 0,
+                            top: 0,
+                            height: 1,
+                            background: `linear-gradient(90deg,transparent,${borderCol},transparent)`,
+                            opacity: .8
+                        }} />
+                        <div style={{
+                            position: "absolute",
+                            inset: 0,
+                            pointerEvents: "none",
+                            opacity: .55
+                        }}>
+                            <div style={{
+                                position: "absolute",
+                                top: 0,
+                                bottom: 0,
+                                width: "32%",
+                                background: `linear-gradient(90deg,transparent,${statusTone}16,transparent)`,
+                                animation: "traceSweep 5.5s linear infinite"
+                            }} />
+                        </div>
+
+                        <div style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 12,
+                            marginBottom: 18,
+                            paddingBottom: 14,
+                            borderBottom: `1px solid ${C.border}bb`,
+                            position: "relative"
+                        }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                                <div style={{ position: "relative", width: 10, height: 10 }}>
+                                    <span style={{
+                                        position: "absolute",
+                                        inset: 0,
+                                        borderRadius: "50%",
+                                        background: statusTone
+                                    }} />
+                                    <span style={{
+                                        position: "absolute",
+                                        inset: -4,
+                                        borderRadius: "50%",
+                                        border: `1px solid ${statusTone}50`,
+                                        animation: "pulseRing 1.8s ease-out infinite"
+                                    }} />
+                                </div>
+                                <div>
+                                    <div style={{ color: C.white, fontSize: 11, fontWeight: 700 }}>{statusLabel}</div>
+                                    <div style={{ color: C.textD, fontSize: 9, fontFamily: "'DM Mono',monospace", letterSpacing: 1 }}>
+                                        AUTH CHANNEL MONITOR
+                                    </div>
+                                </div>
+                            </div>
+                            <div style={{
+                                color: statusTone,
+                                fontSize: 9,
+                                fontFamily: "'DM Mono',monospace",
+                                letterSpacing: 1.2,
+                                textTransform: "uppercase",
+                                textAlign: "right"
+                            }}>
+                                {phase === 1 ? "Scanning records" : phase === 2 ? "Session unlock" : phase === 3 ? "Retry required" : "Awaiting badge"}
+                            </div>
+                        </div>
 
                         {/* Shimmer on success */}
                         {phase === 2 && <div style={{ position: "absolute", inset: 0, borderRadius: 8, overflow: "hidden", pointerEvents: "none" }}>
@@ -1047,6 +1427,28 @@ function LoginPage({ onLogin }) {
                             }}>
                             {phase === 1 ? "AUTHENTICATING..." : phase === 2 ? "ACCESS GRANTED" : "AUTHENTICATE"}
                         </button>
+
+                        <div style={{
+                            marginTop: 14,
+                            display: "grid",
+                            gridTemplateColumns: phoneLogin ? "1fr" : "repeat(3, minmax(0, 1fr))",
+                            gap: 8
+                        }}>
+                            {loginMetrics.map((metric) => (
+                                <div key={metric.label} style={{
+                                    padding: "9px 10px",
+                                    borderRadius: 8,
+                                    background: `${C.surface}d4`,
+                                    border: `1px solid ${C.border}`,
+                                    animation: "alertDrift 4.5s ease-in-out infinite"
+                                }}>
+                                    <div style={{ color: C.textD, fontSize: 8, fontFamily: "'DM Mono',monospace", letterSpacing: 1, textTransform: "uppercase", marginBottom: 6 }}>
+                                        {metric.label}
+                                    </div>
+                                    <div style={{ color: metric.tone, fontSize: 12, fontWeight: 700 }}>{metric.pct}%</div>
+                                </div>
+                            ))}
+                        </div>
                     </div>
 
                     {/* Credentials hint */}
@@ -1063,12 +1465,32 @@ function LoginPage({ onLogin }) {
                         <div style={{ color: C.textM, fontSize: window.innerWidth <= 480 ? 8 : 9, fontFamily: "'DM Mono',monospace", marginBottom: 10, lineHeight: 1.6 }}>
                             All seeded officers use the default password <span style={{ color: C.gold }}>Police@123</span>.
                         </div>
+                        <div style={{
+                            display: "grid",
+                            gridTemplateColumns: compactLogin ? "1fr" : "repeat(3, minmax(0, 1fr))",
+                            gap: 8,
+                            marginBottom: 10
+                        }}>
+                            {loginSignals.map((item) => (
+                                <div key={item.label} style={{
+                                    padding: "8px 9px",
+                                    borderRadius: 7,
+                                    border: `1px solid ${item.tone}24`,
+                                    background: `${item.tone}10`
+                                }}>
+                                    <div style={{ color: item.tone, fontSize: 8, fontFamily: "'DM Mono',monospace", letterSpacing: 1, textTransform: "uppercase", marginBottom: 4 }}>
+                                        {item.label}
+                                    </div>
+                                    <div style={{ color: C.textM, fontSize: 9, lineHeight: 1.45 }}>{item.sub}</div>
+                                </div>
+                            ))}
+                        </div>
                         <div style={{ display: "grid", gap: 8, gridTemplateColumns: window.innerWidth <= 640 ? "1fr" : "1fr" }}>
                             {DEMO_CREDENTIALS.map((cred) => (
                                 <button
                                     key={cred.badge}
                                     type="button"
-                                    onClick={() => useDemo(cred)}
+                                    onClick={() => applyDemoCredentials(cred)}
                                     style={{
                                         background: `${C.surface}cc`,
                                         border: `1px solid ${C.border}`,
@@ -1104,6 +1526,30 @@ function LoginPage({ onLogin }) {
                                 </button>
                             ))}
                         </div>
+                    </div>
+
+                    <div style={{
+                        marginTop: 14,
+                        display: "flex",
+                        gap: 8,
+                        flexWrap: "wrap",
+                        justifyContent: compactLogin ? "flex-start" : "center"
+                    }}>
+                        {["Encrypted session", "Tamper-evident audit", "Role based workspace"].map((item, index) => (
+                            <span key={item} style={{
+                                padding: "6px 9px",
+                                borderRadius: 999,
+                                border: `1px solid ${C.borderM}`,
+                                background: `${C.cardB}b8`,
+                                color: index === 0 ? C.greenL : index === 1 ? C.goldL : C.blueL,
+                                fontSize: 8,
+                                fontFamily: "'DM Mono',monospace",
+                                letterSpacing: .9,
+                                textTransform: "uppercase"
+                            }}>
+                                {item}
+                            </span>
+                        ))}
                     </div>
 
                     <p style={{
@@ -1167,6 +1613,109 @@ function SectionHead({ title, sub, cta }) {
                 }}>{sub}</p>}
             </div>
             {cta}
+        </div>
+    );
+}
+
+function MiniStat({ label, value, tone = C.textD, sub }) {
+    return (
+        <div style={{
+            minWidth: 130,
+            flex: "1 1 130px",
+            padding: "12px 14px",
+            borderRadius: 10,
+            border: `1px solid ${tone}24`,
+            background: `linear-gradient(180deg, ${tone}10, ${C.cardB})`,
+            boxShadow: "inset 0 1px 0 rgba(255,255,255,.02)"
+        }}>
+            <div style={{
+                color: tone,
+                fontSize: 9,
+                fontFamily: "'DM Mono',monospace",
+                letterSpacing: 1.2,
+                textTransform: "uppercase",
+                marginBottom: 7
+            }}>{label}</div>
+            <div style={{ color: C.white, fontSize: 20, fontWeight: 700, lineHeight: 1 }}>{value}</div>
+            {sub && <div style={{ color: C.textD, fontSize: 10, marginTop: 6 }}>{sub}</div>}
+        </div>
+    );
+}
+
+const toolbarFieldStyle = {
+    background: C.surface,
+    border: `1px solid ${C.border}`,
+    borderRadius: 5,
+    padding: "9px 13px",
+    color: C.text,
+    fontSize: 12,
+};
+
+function ToolbarInput({ value, onChange, placeholder, minWidth = 220 }) {
+    return (
+        <input
+            className="fi-f"
+            placeholder={placeholder}
+            value={value}
+            onChange={e => onChange(e.target.value)}
+            style={{ ...toolbarFieldStyle, flex: 1, minWidth }}
+        />
+    );
+}
+
+function ToolbarSelect({ value, onChange, options, minWidth = 160 }) {
+    return (
+        <select
+            className="fi-f"
+            value={value}
+            onChange={e => onChange(e.target.value)}
+            style={{ ...toolbarFieldStyle, minWidth, color: value ? C.text : C.textM }}
+        >
+            {options.map((option) => (
+                typeof option === "string"
+                    ? <option key={option} value={option}>{option}</option>
+                    : <option key={option.v} value={option.v}>{option.l}</option>
+            ))}
+        </select>
+    );
+}
+
+function TextSnippet({ text, fallback = "No details logged.", limit = 88 }) {
+    const value = String(text || "").trim();
+    const output = value.length > limit ? `${value.slice(0, limit).trim()}...` : value;
+    return <span style={{ color: value ? C.textM : C.textD, fontSize: 11, lineHeight: 1.5 }}>{value ? output : fallback}</span>;
+}
+
+function CaseTags({ items = [] }) {
+    const tags = items.filter(Boolean);
+    if (!tags.length) {
+        return <span style={{ color: C.textD, fontSize: 10, fontFamily: "'DM Mono',monospace" }}>Unlinked</span>;
+    }
+
+    return (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {tags.map((item) => (
+                <Badge key={item} label={item} color={C.goldL} />
+            ))}
+        </div>
+    );
+}
+
+function CredibilityMeter({ value }) {
+    const score = Math.min(10, Math.max(0, Number(value) || 0));
+    return (
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <div style={{ display: "flex", gap: 2 }}>
+                {Array.from({ length: 10 }).map((_, i) => (
+                    <div key={i} style={{
+                        width: 6,
+                        height: 10,
+                        borderRadius: 1,
+                        background: i < score ? C.blueL : C.border
+                    }} />
+                ))}
+            </div>
+            <span style={{ color: C.textD, fontSize: 10, fontFamily: "'DM Mono',monospace" }}>{score}/10</span>
         </div>
     );
 }
@@ -2499,7 +3048,7 @@ function OfficersModule({ officers, onSaveOfficer, onDeleteOfficer, canEdit }) {
 function SuspectsModule({ suspects, onSaveSuspect, onDeleteSuspect, canEdit }) {
     const [show, setShow] = useState(false);
     const [ed, setEd] = useState(null);
-    const [filt, setFilt] = useState({ q: "", status: "" });
+    const [filt, setFilt] = useState({ q: "", status: "", threat: "" });
     const blank = { name: "", caseNum: "", alias: "", threat: "Medium", arrested: false, phone: "", desc: "", history: "" };
     const [f, setF] = useState(blank);
     const U = (k, v) => setF(x => ({ ...x, [k]: v }));
@@ -2507,11 +3056,17 @@ function SuspectsModule({ suspects, onSaveSuspect, onDeleteSuspect, canEdit }) {
         (!filt.status ||
             (filt.status === "custody" && s.arrested) ||
             (filt.status === "at-large" && !s.arrested)) &&
+        (!filt.threat || s.threat === filt.threat) &&
         (!filt.q ||
             s.name.toLowerCase().includes(filt.q.toLowerCase()) ||
             s.alias.toLowerCase().includes(filt.q.toLowerCase()) ||
-            s.threat.toLowerCase().includes(filt.q.toLowerCase()))
+            s.threat.toLowerCase().includes(filt.q.toLowerCase()) ||
+            s.phone.toLowerCase().includes(filt.q.toLowerCase()) ||
+            s.desc.toLowerCase().includes(filt.q.toLowerCase()) ||
+            s.history.toLowerCase().includes(filt.q.toLowerCase()) ||
+            (s.caseNums || []).some((caseNum) => caseNum.toLowerCase().includes(filt.q.toLowerCase())))
     );
+    const highRiskCount = suspects.filter((s) => ["High", "Extreme"].includes(s.threat)).length;
 
     const save = async () => {
         if (!String(f.caseNum || "").trim()) {
@@ -2532,28 +3087,46 @@ function SuspectsModule({ suspects, onSaveSuspect, onDeleteSuspect, canEdit }) {
                 sub={`${rows.length} visible — ${suspects.filter(s => s.arrested).length} in custody — ${suspects.filter(s => !s.arrested).length} at large`}
                 cta={canEdit ? <Btn onClick={() => { setF(blank); setEd(null); setShow(true); }}>Add Suspect</Btn> : null} />
             <div style={{ display: "flex", gap: 10, marginBottom: 18, flexWrap: "wrap" }}>
-                <input className="fi-f" placeholder="Search suspect, alias, or threat..."
-                    value={filt.q} onChange={e => setFilt((x) => ({ ...x, q: e.target.value }))}
-                    style={{
-                        flex: 1, minWidth: 220, background: C.surface, border: `1px solid ${C.border}`,
-                        borderRadius: 5, padding: "9px 13px", color: C.text, fontSize: 12
-                    }} />
-                <select className="fi-f" value={filt.status}
-                    onChange={e => setFilt((x) => ({ ...x, status: e.target.value }))}
-                    style={{
-                        background: C.surface, border: `1px solid ${C.border}`, borderRadius: 5,
-                        padding: "9px 13px", color: filt.status ? C.text : C.textM, fontSize: 12
-                    }}>
-                    <option value="">All statuses</option>
-                    <option value="custody">In custody</option>
-                    <option value="at-large">At large</option>
-                </select>
+                <MiniStat label="Visible" value={rows.length} tone={C.blueL} sub="Current workspace results" />
+                <MiniStat label="In Custody" value={suspects.filter(s => s.arrested).length} tone={C.greenL} sub="Arrest executed" />
+                <MiniStat label="At Large" value={suspects.filter(s => !s.arrested).length} tone={C.redL} sub="Requires field attention" />
+                <MiniStat label="High Risk" value={highRiskCount} tone={C.amberL} sub="High or extreme threat" />
+            </div>
+            <div style={{ display: "flex", gap: 10, marginBottom: 18, flexWrap: "wrap" }}>
+                <ToolbarInput
+                    placeholder="Search suspect, alias, case, description, or phone..."
+                    value={filt.q}
+                    onChange={(value) => setFilt((x) => ({ ...x, q: value }))}
+                />
+                <ToolbarSelect
+                    value={filt.status}
+                    onChange={(value) => setFilt((x) => ({ ...x, status: value }))}
+                    options={[
+                        { v: "", l: "All statuses" },
+                        { v: "custody", l: "In custody" },
+                        { v: "at-large", l: "At large" },
+                    ]}
+                />
+                <ToolbarSelect
+                    value={filt.threat}
+                    onChange={(value) => setFilt((x) => ({ ...x, threat: value }))}
+                    options={[{ v: "", l: "All threat levels" }, "Unknown", "Low", "Medium", "High", "Extreme"]}
+                    minWidth={170}
+                />
             </div>
             <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 6, overflow: "hidden" }}>
-                <DataTable cols={["Name", "Alias", "Threat", "Status", "Phone", "Description", "Actions"]} rows={rows}
+                <DataTable cols={["Suspect", "Linked Case", "Threat", "Status", "Field Intel", "Contact", "Actions"]} rows={rows}
+                    empty="No suspects match the current filters."
                     renderRow={s => [
-                        <Td key="n"><span style={{ fontWeight: 500 }}>{s.name}</span></Td>,
-                        <Td key="a"><span style={{ color: C.textD, fontStyle: "italic" }}>{s.alias}</span></Td>,
+                        <Td key="n">
+                            <div style={{ display: "grid", gap: 4 }}>
+                                <span style={{ fontWeight: 500 }}>{s.name}</span>
+                                <span style={{ color: C.textD, fontSize: 10, fontStyle: s.alias ? "italic" : "normal" }}>
+                                    {s.alias ? `Alias: ${s.alias}` : "No alias recorded"}
+                                </span>
+                            </div>
+                        </Td>,
+                        <Td key="c"><CaseTags items={s.caseNums} /></Td>,
                         <Td key="t"><Badge label={s.threat} color={THREAT_C[s.threat]} /></Td>,
                         <Td key="s">
                             {s.arrested
@@ -2566,8 +3139,20 @@ function SuspectsModule({ suspects, onSaveSuspect, onDeleteSuspect, canEdit }) {
                                     At Large
                                 </span>}
                         </Td>,
-                        <Td key="p" mono><span style={{ color: C.textM, fontSize: 11 }}>{s.phone}</span></Td>,
-                        <Td key="d"><span style={{ color: C.textM, fontSize: 12 }}>{s.desc}</span></Td>,
+                        <Td key="d">
+                            <div style={{ display: "grid", gap: 5 }}>
+                                <TextSnippet text={s.desc} fallback="Physical description unavailable." limit={76} />
+                                <TextSnippet text={s.history} fallback="No criminal history recorded." limit={70} />
+                            </div>
+                        </Td>,
+                        <Td key="p" mono>
+                            <div style={{ display: "grid", gap: 4 }}>
+                                <span style={{ color: s.phone ? C.textM : C.textD, fontSize: 11 }}>{s.phone || "No contact logged"}</span>
+                                <span style={{ color: C.textD, fontSize: 9 }}>
+                                    {s.arrestDate ? `Arrest date ${formatDateLabel(s.arrestDate)}` : "No arrest date recorded"}
+                                </span>
+                            </div>
+                        </Td>,
                         <Td key="a"><div style={{ display: "flex", gap: 8 }}>
                             {canEdit && <Btn size="sm" variant="navy" onClick={() => edit(s)}>Edit</Btn>}
                             {canEdit && <Btn size="sm" variant="danger" onClick={() => del(s.id)}>Delete</Btn>}
@@ -2575,7 +3160,7 @@ function SuspectsModule({ suspects, onSaveSuspect, onDeleteSuspect, canEdit }) {
                     ]} />
             </div>
             {show && canEdit && (
-                <Modal title={ed ? "Edit Suspect" : "Add Suspect"} onClose={() => { setShow(false); setEd(null); }}>
+                <Modal title={ed ? "Edit Suspect" : "Add Suspect"} sub="Link each suspect to an active case" onClose={() => { setShow(false); setEd(null); }}>
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                         <Inp label="Full Name" required value={f.name} onChange={v => U("name", v)} placeholder="Legal full name" />
                         <Inp label="Case Number" required value={f.caseNum} onChange={v => U("caseNum", v)} placeholder="MRP/2024/XXX" />
@@ -2610,9 +3195,24 @@ function SuspectsModule({ suspects, onSaveSuspect, onDeleteSuspect, canEdit }) {
 function EvidenceModule({ evidence, onSaveEvidence, onDeleteEvidence, canEdit }) {
     const [show, setShow] = useState(false);
     const [ed, setEd] = useState(null);
-    const blank = { caseNum: "", type: "Physical", desc: "", date: "", status: "Secured", storage: "", by: "" };
+    const [filt, setFilt] = useState({ q: "", status: "", type: "" });
+    const blank = { caseNum: "", type: "Physical", desc: "", date: "", status: "Secured", storage: "", chain: "", by: "" };
     const [f, setF] = useState(blank);
     const U = (k, v) => setF(x => ({ ...x, [k]: v }));
+    const rows = evidence.filter((item) =>
+        (!filt.status || item.status === filt.status) &&
+        (!filt.type || item.type === filt.type) &&
+        (!filt.q ||
+            item.caseNum.toLowerCase().includes(filt.q.toLowerCase()) ||
+            item.type.toLowerCase().includes(filt.q.toLowerCase()) ||
+            item.desc.toLowerCase().includes(filt.q.toLowerCase()) ||
+            item.storage.toLowerCase().includes(filt.q.toLowerCase()) ||
+            item.by.toLowerCase().includes(filt.q.toLowerCase()) ||
+            item.chain.toLowerCase().includes(filt.q.toLowerCase()))
+    );
+    const securedCount = evidence.filter((item) => item.status === "Secured").length;
+    const analyzedCount = evidence.filter((item) => item.status === "Analyzed").length;
+    const submittedCount = evidence.filter((item) => item.status === "Submitted").length;
     const save = async () => {
         if (await onSaveEvidence(f, ed)) {
             setShow(false); setEd(null); setF(blank);
@@ -2625,15 +3225,59 @@ function EvidenceModule({ evidence, onSaveEvidence, onDeleteEvidence, canEdit })
             <SectionHead title="Evidence Locker"
                 sub={`${evidence.length} items logged — chain-of-custody maintained`}
                 cta={canEdit ? <Btn onClick={() => { setF(blank); setEd(null); setShow(true); }}>Log Evidence</Btn> : null} />
+            <div style={{ display: "flex", gap: 10, marginBottom: 18, flexWrap: "wrap" }}>
+                <MiniStat label="Visible" value={rows.length} tone={C.blueL} sub="Items in current view" />
+                <MiniStat label="Secured" value={securedCount} tone={C.greenL} sub="Storage confirmed" />
+                <MiniStat label="Analyzed" value={analyzedCount} tone={C.cyanL} sub="Forensic review complete" />
+                <MiniStat label="Submitted" value={submittedCount} tone={C.amberL} sub="Forwarded to case file" />
+            </div>
+            <div style={{ display: "flex", gap: 10, marginBottom: 18, flexWrap: "wrap" }}>
+                <ToolbarInput
+                    placeholder="Search case, evidence type, storage, officer, or chain notes..."
+                    value={filt.q}
+                    onChange={(value) => setFilt((x) => ({ ...x, q: value }))}
+                />
+                <ToolbarSelect
+                    value={filt.status}
+                    onChange={(value) => setFilt((x) => ({ ...x, status: value }))}
+                    options={[{ v: "", l: "All statuses" }, "Secured", "Analyzed", "Submitted", "Released", "Destroyed"]}
+                />
+                <ToolbarSelect
+                    value={filt.type}
+                    onChange={(value) => setFilt((x) => ({ ...x, type: value }))}
+                    options={[{ v: "", l: "All types" }, "Physical", "Digital", "Documentary", "Biological", "Forensic"]}
+                    minWidth={170}
+                />
+            </div>
             <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 6, overflow: "hidden" }}>
-                <DataTable cols={["Type", "Description", "Collected", "Status", "Storage", "By", "Actions"]} rows={evidence}
+                <DataTable cols={["Evidence", "Case", "Collected", "Status", "Storage & Chain", "Actions"]} rows={rows}
+                    empty="No evidence items match the current filters."
                     renderRow={e => [
-                        <Td key="t"><Badge label={e.type} color={C.slateL} /></Td>,
-                        <Td key="d"><span style={{ fontWeight: 500 }}>{e.desc}</span></Td>,
-                        <Td key="c" mono><span style={{ color: C.textD, fontSize: 10 }}>{e.date}</span></Td>,
+                        <Td key="t">
+                            <div style={{ display: "grid", gap: 5 }}>
+                                <Badge label={e.type} color={C.slateL} />
+                                <TextSnippet text={e.desc} fallback="Description pending." limit={78} />
+                            </div>
+                        </Td>,
+                        <Td key="case" mono>
+                            <div style={{ display: "grid", gap: 4 }}>
+                                <span style={{ color: C.gold, fontSize: 11 }}>{e.caseNum}</span>
+                                <span style={{ color: C.textD, fontSize: 9 }}>{formatRelativeAge(e.date)}</span>
+                            </div>
+                        </Td>,
+                        <Td key="c" mono>
+                            <div style={{ display: "grid", gap: 4 }}>
+                                <span style={{ color: C.textD, fontSize: 10 }}>{formatDateLabel(e.date)}</span>
+                                <span style={{ color: C.textM, fontSize: 10 }}>{e.by || "Collector not logged"}</span>
+                            </div>
+                        </Td>,
                         <Td key="s"><StatusPill label={e.status} color={EVID_SC[e.status] || C.textD} /></Td>,
-                        <Td key="st"><span style={{ color: C.textM, fontSize: 11 }}>{e.storage}</span></Td>,
-                        <Td key="by"><span style={{ color: C.text, fontSize: 12 }}>{e.by}</span></Td>,
+                        <Td key="st">
+                            <div style={{ display: "grid", gap: 5 }}>
+                                <TextSnippet text={e.storage} fallback="Storage location pending." limit={54} />
+                                <TextSnippet text={e.chain} fallback="No chain-of-custody notes." limit={58} />
+                            </div>
+                        </Td>,
                         <Td key="a"><div style={{ display: "flex", gap: 8 }}>
                             {canEdit && <Btn size="sm" variant="navy" onClick={() => edit(e)}>Edit</Btn>}
                             {canEdit && <Btn size="sm" variant="danger" onClick={() => del(e.id)}>Delete</Btn>}
@@ -2641,16 +3285,19 @@ function EvidenceModule({ evidence, onSaveEvidence, onDeleteEvidence, canEdit })
                     ]} />
             </div>
             {show && canEdit && (
-                <Modal title={ed ? "Update Evidence" : "Log Evidence"} onClose={() => { setShow(false); setEd(null); }}>
+                <Modal title={ed ? "Update Evidence" : "Log Evidence"} sub="Maintain storage and chain-of-custody detail" onClose={() => { setShow(false); setEd(null); }}>
                     <Inp label="Case Number" required value={f.caseNum || ""} onChange={v => U("caseNum", v)} placeholder="MUMU-2024-001" />
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                         <Sel label="Type" value={f.type} onChange={v => U("type", v)} opts={["Physical", "Digital", "Documentary", "Biological", "Forensic"]} />
                         <Sel label="Status" value={f.status} onChange={v => U("status", v)} opts={["Secured", "Analyzed", "Submitted", "Released", "Destroyed"]} />
                     </div>
                     <Txta label="Description" value={f.desc} onChange={v => U("desc", v)} placeholder="Describe the item in detail" rows={3} />
-                    <Inp label="Date Collected" type="date" value={f.date} onChange={v => U("date", v)} />
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
+                        <Inp label="Date Collected" type="date" value={f.date} onChange={v => U("date", v)} />
+                        <Inp label="Collected By" value={f.by} onChange={v => U("by", v)} placeholder="Officer name and badge" />
+                    </div>
                     <Inp label="Storage Location" value={f.storage} onChange={v => U("storage", v)} placeholder="Room / vault / server" />
-                    <Inp label="Collected By" value={f.by} onChange={v => U("by", v)} placeholder="Officer name and badge" />
+                    <Txta label="Chain of Custody Notes" value={f.chain} onChange={v => U("chain", v)} placeholder="Seal number, transfer notes, lab submission trail..." rows={3} />
                     <div className="mobile-action-row" style={{ display: "flex", gap: 12, marginTop: 8 }}>
                         <Btn onClick={save}>Save</Btn>
                         <Btn variant="ghost" onClick={() => { setShow(false); setEd(null); }}>Cancel</Btn>
@@ -2667,9 +3314,21 @@ function EvidenceModule({ evidence, onSaveEvidence, onDeleteEvidence, canEdit })
 function ArrestsModule({ arrests, onSaveArrest, onDeleteArrest, canEdit }) {
     const [show, setShow] = useState(false);
     const [ed, setEd] = useState(null);
+    const [filt, setFilt] = useState({ q: "", bail: "" });
     const blank = { suspect: "", caseNum: "", date: "", charges: "", bail: "Pending", officer: "" };
     const [f, setF] = useState(blank);
     const U = (k, v) => setF(x => ({ ...x, [k]: v }));
+    const rows = arrests.filter((item) =>
+        (!filt.bail || item.bail === filt.bail) &&
+        (!filt.q ||
+            item.suspect.toLowerCase().includes(filt.q.toLowerCase()) ||
+            item.caseNum.toLowerCase().includes(filt.q.toLowerCase()) ||
+            item.charges.toLowerCase().includes(filt.q.toLowerCase()) ||
+            item.officer.toLowerCase().includes(filt.q.toLowerCase()))
+    );
+    const pendingBail = arrests.filter((item) => item.bail === "Pending").length;
+    const deniedBail = arrests.filter((item) => item.bail === "Denied" || item.bail === "Revoked").length;
+    const grantedBail = arrests.filter((item) => item.bail === "Granted").length;
     const save = async () => {
         if (await onSaveArrest(f, ed)) {
             setShow(false); setEd(null); setF(blank);
@@ -2682,15 +3341,49 @@ function ArrestsModule({ arrests, onSaveArrest, onDeleteArrest, canEdit }) {
             <SectionHead title="Arrests & Bail"
                 sub={`${arrests.length} arrest records on file`}
                 cta={canEdit ? <Btn onClick={() => { setF(blank); setEd(null); setShow(true); }}>Log Arrest</Btn> : null} />
+            <div style={{ display: "flex", gap: 10, marginBottom: 18, flexWrap: "wrap" }}>
+                <MiniStat label="Visible" value={rows.length} tone={C.blueL} sub="Filtered arrest records" />
+                <MiniStat label="Pending Bail" value={pendingBail} tone={C.amberL} sub="Awaiting hearing" />
+                <MiniStat label="Bail Granted" value={grantedBail} tone={C.greenL} sub="Conditional release" />
+                <MiniStat label="Bail Denied" value={deniedBail} tone={C.redL} sub="Denied or revoked" />
+            </div>
+            <div style={{ display: "flex", gap: 10, marginBottom: 18, flexWrap: "wrap" }}>
+                <ToolbarInput
+                    placeholder="Search suspect, case number, charges, or arresting officer..."
+                    value={filt.q}
+                    onChange={(value) => setFilt((x) => ({ ...x, q: value }))}
+                />
+                <ToolbarSelect
+                    value={filt.bail}
+                    onChange={(value) => setFilt((x) => ({ ...x, bail: value }))}
+                    options={[{ v: "", l: "All bail outcomes" }, "Pending", "Granted", "Denied", "Revoked"]}
+                    minWidth={170}
+                />
+            </div>
             <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 6, overflow: "hidden" }}>
-                <DataTable cols={["Suspect", "Case No.", "Date", "Charges", "Bail", "Officer", "Actions"]} rows={arrests}
+                <DataTable cols={["Arrested Suspect", "Case", "Custody Event", "Charges", "Bail", "Actions"]} rows={rows}
+                    empty="No arrest records match the current filters."
                     renderRow={a => [
-                        <Td key="s"><span style={{ fontWeight: 500 }}>{a.suspect}</span></Td>,
-                        <Td key="c" mono><span style={{ color: C.gold, fontSize: 11 }}>{a.caseNum}</span></Td>,
-                        <Td key="d" mono><span style={{ color: C.textD, fontSize: 10 }}>{a.date}</span></Td>,
-                        <Td key="ch"><span style={{ fontSize: 11, color: C.textM }}>{a.charges}</span></Td>,
+                        <Td key="s">
+                            <div style={{ display: "grid", gap: 4 }}>
+                                <span style={{ fontWeight: 500 }}>{a.suspect}</span>
+                                <span style={{ color: C.textD, fontSize: 10 }}>{a.officer || "Arresting officer not logged"}</span>
+                            </div>
+                        </Td>,
+                        <Td key="c" mono>
+                            <div style={{ display: "grid", gap: 4 }}>
+                                <span style={{ color: C.gold, fontSize: 11 }}>{a.caseNum}</span>
+                                <span style={{ color: C.textD, fontSize: 9 }}>{formatRelativeAge(a.date)}</span>
+                            </div>
+                        </Td>,
+                        <Td key="d" mono>
+                            <div style={{ display: "grid", gap: 4 }}>
+                                <span style={{ color: C.textD, fontSize: 10 }}>{formatDateLabel(a.date)}</span>
+                                <span style={{ color: C.textM, fontSize: 10 }}>Logged under active custody workflow</span>
+                            </div>
+                        </Td>,
+                        <Td key="ch"><TextSnippet text={a.charges} fallback="Charges not specified." limit={92} /></Td>,
                         <Td key="b"><Badge label={a.bail} color={BAIL_C[a.bail] || C.textD} /></Td>,
-                        <Td key="o"><span style={{ color: C.text, fontSize: 12 }}>{a.officer}</span></Td>,
                         <Td key="a"><div style={{ display: "flex", gap: 8 }}>
                             {canEdit && <Btn size="sm" variant="navy" onClick={() => edit(a)}>Edit</Btn>}
                             {canEdit && <Btn size="sm" variant="danger" onClick={() => del(a.id)}>Delete</Btn>}
@@ -2698,7 +3391,7 @@ function ArrestsModule({ arrests, onSaveArrest, onDeleteArrest, canEdit }) {
                     ]} />
             </div>
             {show && canEdit && (
-                <Modal title={ed ? "Edit Arrest Record" : "Log Arrest Record"} onClose={() => { setShow(false); setEd(null); }}>
+                <Modal title={ed ? "Edit Arrest Record" : "Log Arrest Record"} sub="Capture bail status and arrest chain clearly" onClose={() => { setShow(false); setEd(null); }}>
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                         <Inp label="Suspect Name" required value={f.suspect} onChange={v => U("suspect", v)} placeholder="Full name" />
                         <Inp label="Case Number" required value={f.caseNum} onChange={v => U("caseNum", v)} placeholder="MRP/2024/XXX" />
@@ -2782,9 +3475,28 @@ function VictimsModule({ victims, onSaveVictim, onDeleteVictim, canEdit }) {
 function WitnessesModule({ witnesses, onSaveWitness, onDeleteWitness, canEdit }) {
     const [show, setShow] = useState(false);
     const [ed, setEd] = useState(null);
+    const [filt, setFilt] = useState({ q: "", anonymous: "", credibility: "" });
     const blank = { name: "", caseNum: "", statement: "", date: "", credibility: 5, anonymous: false };
     const [f, setF] = useState(blank);
     const U = (k, v) => setF(x => ({ ...x, [k]: v }));
+    const rows = witnesses.filter((item) =>
+        (!filt.anonymous ||
+            (filt.anonymous === "yes" && item.anonymous) ||
+            (filt.anonymous === "no" && !item.anonymous)) &&
+        (!filt.credibility ||
+            (filt.credibility === "high" && item.credibility >= 8) ||
+            (filt.credibility === "mid" && item.credibility >= 5 && item.credibility < 8) ||
+            (filt.credibility === "low" && item.credibility < 5)) &&
+        (!filt.q ||
+            item.name.toLowerCase().includes(filt.q.toLowerCase()) ||
+            item.caseNum.toLowerCase().includes(filt.q.toLowerCase()) ||
+            item.statement.toLowerCase().includes(filt.q.toLowerCase()))
+    );
+    const anonymousCount = witnesses.filter((item) => item.anonymous).length;
+    const protectedCount = witnesses.filter((item) => item.protectionNeeded).length;
+    const avgCredibility = witnesses.length
+        ? (witnesses.reduce((sum, item) => sum + (Number(item.credibility) || 0), 0) / witnesses.length).toFixed(1)
+        : "0.0";
     const save = async () => {
         if (await onSaveWitness(f, ed)) {
             setShow(false); setEd(null); setF(blank);
@@ -2797,24 +3509,68 @@ function WitnessesModule({ witnesses, onSaveWitness, onDeleteWitness, canEdit })
             <SectionHead title="Witness Records"
                 sub={`${witnesses.length} witness statements logged`}
                 cta={canEdit ? <Btn onClick={() => { setF(blank); setEd(null); setShow(true); }}>Add Witness</Btn> : null} />
+            <div style={{ display: "flex", gap: 10, marginBottom: 18, flexWrap: "wrap" }}>
+                <MiniStat label="Visible" value={rows.length} tone={C.blueL} sub="Statements in current view" />
+                <MiniStat label="Protected" value={protectedCount} tone={C.amberL} sub="Witness protection flagged" />
+                <MiniStat label="Anonymous" value={anonymousCount} tone={C.goldL} sub="Identity hidden" />
+                <MiniStat label="Avg Credibility" value={avgCredibility} tone={C.cyanL} sub="Across all witness records" />
+            </div>
+            <div style={{ display: "flex", gap: 10, marginBottom: 18, flexWrap: "wrap" }}>
+                <ToolbarInput
+                    placeholder="Search witness, case number, or statement summary..."
+                    value={filt.q}
+                    onChange={(value) => setFilt((x) => ({ ...x, q: value }))}
+                />
+                <ToolbarSelect
+                    value={filt.anonymous}
+                    onChange={(value) => setFilt((x) => ({ ...x, anonymous: value }))}
+                    options={[
+                        { v: "", l: "All identities" },
+                        { v: "yes", l: "Anonymous" },
+                        { v: "no", l: "Named witness" },
+                    ]}
+                    minWidth={170}
+                />
+                <ToolbarSelect
+                    value={filt.credibility}
+                    onChange={(value) => setFilt((x) => ({ ...x, credibility: value }))}
+                    options={[
+                        { v: "", l: "All credibility bands" },
+                        { v: "high", l: "High credibility (8-10)" },
+                        { v: "mid", l: "Mid credibility (5-7)" },
+                        { v: "low", l: "Low credibility (<5)" },
+                    ]}
+                    minWidth={190}
+                />
+            </div>
             <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 6, overflow: "hidden" }}>
-                <DataTable cols={["Name", "Case No.", "Statement", "Date", "Credibility", "Anonymous", "Actions"]} rows={witnesses}
+                <DataTable cols={["Witness", "Case", "Statement", "Credibility", "Protection", "Actions"]} rows={rows}
+                    empty="No witness statements match the current filters."
                     renderRow={w => [
-                        <Td key="n"><span style={{ fontWeight: 500 }}>{w.name}</span></Td>,
-                        <Td key="c" mono><span style={{ color: C.gold, fontSize: 11 }}>{w.caseNum}</span></Td>,
-                        <Td key="s"><span style={{ color: C.textM, fontSize: 11 }}>{w.statement.slice(0, 40)}{w.statement.length > 40 ? "..." : ""}</span></Td>,
-                        <Td key="d" mono><span style={{ color: C.textD, fontSize: 10 }}>{w.date}</span></Td>,
-                        <Td key="cr">
-                            <div style={{ display: "flex", gap: 2 }}>
-                                {Array.from({ length: 10 }).map((_, i) => (
-                                    <div key={i} style={{
-                                        width: 6, height: 10, borderRadius: 1,
-                                        background: i < w.credibility ? C.blueL : C.border
-                                    }} />
-                                ))}
+                        <Td key="n">
+                            <div style={{ display: "grid", gap: 4 }}>
+                                <span style={{ fontWeight: 500 }}>{w.name}</span>
+                                <span style={{ color: C.textD, fontSize: 10 }}>
+                                    {w.anonymous ? "Identity redacted in field reports" : "Identity available to assigned officers"}
+                                </span>
                             </div>
                         </Td>,
-                        <Td key="an"><Badge label={w.anonymous ? "Yes" : "No"} color={w.anonymous ? C.amberL : C.textD} /></Td>,
+                        <Td key="c" mono>
+                            <div style={{ display: "grid", gap: 4 }}>
+                                <span style={{ color: C.gold, fontSize: 11 }}>{w.caseNum}</span>
+                                <span style={{ color: C.textD, fontSize: 9 }}>{formatDateLabel(w.date)}</span>
+                            </div>
+                        </Td>,
+                        <Td key="s"><TextSnippet text={w.statement} fallback="Statement summary not recorded." limit={96} /></Td>,
+                        <Td key="cr"><CredibilityMeter value={w.credibility} /></Td>,
+                        <Td key="an">
+                            <div style={{ display: "grid", gap: 6 }}>
+                                <Badge label={w.anonymous ? "Anonymous" : "Named"} color={w.anonymous ? C.amberL : C.textD} />
+                                <span style={{ color: C.textD, fontSize: 9 }}>
+                                    {w.protectionNeeded ? "Protection required" : "No active protection request"}
+                                </span>
+                            </div>
+                        </Td>,
                         <Td key="a"><div style={{ display: "flex", gap: 8 }}>
                             {canEdit && <Btn size="sm" variant="navy" onClick={() => edit(w)}>Edit</Btn>}
                             {canEdit && <Btn size="sm" variant="danger" onClick={() => del(w.id)}>Delete</Btn>}
@@ -2822,7 +3578,7 @@ function WitnessesModule({ witnesses, onSaveWitness, onDeleteWitness, canEdit })
                     ]} />
             </div>
             {show && canEdit && (
-                <Modal title={ed ? "Edit Witness Record" : "Add Witness Record"} onClose={() => { setShow(false); setEd(null); }}>
+                <Modal title={ed ? "Edit Witness Record" : "Add Witness Record"} sub="Capture anonymity and credibility with the statement" onClose={() => { setShow(false); setEd(null); }}>
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                         <Inp label="Witness Name" required value={f.name} onChange={v => U("name", v)} placeholder="Full name or ANONYMOUS" />
                         <Inp label="Case Number" required value={f.caseNum} onChange={v => U("caseNum", v)} placeholder="MRP/2024/XXX" />
@@ -2853,6 +3609,10 @@ function WitnessesModule({ witnesses, onSaveWitness, onDeleteWitness, canEdit })
    ROOT APP
 ══════════════════════════════════════════════════════════════ */
 export default function App() {
+    useEffect(() => {
+        document.title = APP_NAME;
+    }, []);
+
     useEffect(() => {
         const el = document.createElement("style");
         el.innerHTML = CSS;
@@ -3213,23 +3973,18 @@ export default function App() {
                             display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
                             background: `${C.gold}08`
                         }}>
-                            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                                <circle cx="7" cy="7" r="5.5" stroke={C.gold} strokeWidth="1.2" strokeDasharray="2 1.5" />
-                                <polygon points="7,2.5 8.5,5.5 12,6 9.5,8.5 10,12 7,10.5 4,12 4.5,8.5 2,6 5.5,5.5"
-                                    fill="none" stroke={C.goldL} strokeWidth=".8" />
-                                <circle cx="7" cy="7" r="1.2" fill={C.gold} />
-                            </svg>
+                            <AppMark size={16} />
                         </div>
                         {!collapsed && (
                             <div style={{ animation: "slideRight .3s ease both", overflow: "hidden" }}>
                                 <div style={{
                                     fontFamily: "'Playfair Display',serif", fontSize: 11, color: C.gold,
                                     fontWeight: 600, whiteSpace: "nowrap"
-                                }}>Manav Rachna</div>
+                                }}>{APP_NAME}</div>
                                 <div style={{
                                     fontFamily: "'DM Mono',monospace", fontSize: 8, color: C.textD,
                                     letterSpacing: 1, whiteSpace: "nowrap"
-                                }}>POLICE DEPT.</div>
+                                }}>{APP_SUBTITLE.toUpperCase()}</div>
                             </div>
                         )}
                     </div>
